@@ -4,7 +4,10 @@ package site
 
 import (
 	"fmt"
+	"net/url"
+	"path"
 	"sort"
+	"strings"
 
 	"github.com/yuin/goldmark/ast"
 )
@@ -125,4 +128,32 @@ func (ps *Problems) Sorted() []Problem {
 		return list[i].Line < list[j].Line
 	})
 	return list
+}
+
+// Rel is the link from output file from to output path to, both slash paths
+// from the output root. Each segment is escaped with url.PathEscape, so the
+// result is safe in an href even for names holding #, ? or %.
+func Rel(from, to string) string {
+	var fd []string
+	if d := path.Dir(from); d != "." {
+		fd = strings.Split(d, "/")
+	}
+	ts := strings.Split(to, "/")
+	i := 0
+	for i < len(fd) && i < len(ts)-1 && fd[i] == ts[i] {
+		i++
+	}
+	segs := make([]string, 0, len(fd)-i+len(ts)-i)
+	for range fd[i:] {
+		segs = append(segs, "..")
+	}
+	for _, s := range ts[i:] {
+		segs = append(segs, url.PathEscape(s))
+	}
+	return strings.Join(segs, "/")
+}
+
+// Root is the way from output file out back to the root: "" or "../" steps.
+func Root(out string) string {
+	return strings.TrimSuffix(Rel(out, "index.html"), "index.html")
 }

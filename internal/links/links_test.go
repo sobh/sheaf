@@ -305,9 +305,9 @@ func TestPercentEncodedPath(t *testing.T) {
 	if len(ps.List) != 0 {
 		t.Fatal(msgs(&ps))
 	}
-	// The decoded path is used; the renderer escapes the space on output.
-	if got := dests(pages["a.md"]); got[0] != "my note.html" {
-		t.Errorf("dest = %v, want my note.html", got)
+	// The decoded path is used and escaped once, as the nav does.
+	if got := dests(pages["a.md"]); got[0] != "my%20note.html" {
+		t.Errorf("dest = %v, want my%%20note.html", got)
 	}
 }
 

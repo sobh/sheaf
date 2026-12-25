@@ -105,7 +105,7 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 				return dest
 			}
 			r.Assets[p] = true
-			return relative(from.Out, p) + query + fragment(frag)
+			return site.Rel(from.Out, p) + query + fragment(frag)
 		}
 		ps.Errorf(from.Src, line, "link to %s: no such page", dest)
 		return dest
@@ -116,7 +116,7 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 	if page != from && !contains(page.Backlinks, from) {
 		page.Backlinks = append(page.Backlinks, from)
 	}
-	return relative(from.Out, page.Out) + query + fragment(frag)
+	return site.Rel(from.Out, page.Out) + query + fragment(frag)
 }
 
 // publishable reports whether the file at slash path p (on disk at full) may
@@ -158,15 +158,6 @@ func (r *Resolver) find(p string, dir bool) *site.Page {
 		}
 	}
 	return nil
-}
-
-// relative is the link from output file from to output path to.
-func relative(from, to string) string {
-	rel, err := filepath.Rel(path.Dir(from), to)
-	if err != nil {
-		return to
-	}
-	return filepath.ToSlash(rel)
 }
 
 func fragment(frag string) string {

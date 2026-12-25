@@ -7,8 +7,6 @@ import (
 	"cmp"
 	"html/template"
 	"io/fs"
-	"net/url"
-	"path"
 	"slices"
 	"strings"
 
@@ -63,7 +61,7 @@ func New(theme fs.FS, tree *nav.Tree, title string) (*Renderer, error) {
 // Page renders p. content is inserted unescaped, so it must be HTML produced
 // by the site's own Markdown renderer, never untrusted markup.
 func (r *Renderer) Page(p *site.Page, content []byte) ([]byte, error) {
-	d := Data{Page: p, Root: root(p.Out), Content: template.HTML(content)}
+	d := Data{Page: p, Root: site.Root(p.Out), Content: template.HTML(content)}
 	d.Site.Title = r.title
 	section := r.tree.Section(p)
 	for _, s := range r.tree.Sections {
@@ -144,31 +142,4 @@ func items(from *site.Page, nodes []*nav.Node) []Item {
 }
 
 // href is the relative link from page from to page to.
-func href(from, to *site.Page) string { return rel(from.Out, to.Out) }
-
-// rel is the relative link from output file from to output file to, on slash
-// paths, with each segment escaped.
-func rel(from, to string) string {
-	var fd []string
-	if d := path.Dir(from); d != "." {
-		fd = strings.Split(d, "/")
-	}
-	ts := strings.Split(to, "/")
-	i := 0
-	for i < len(fd) && i < len(ts)-1 && fd[i] == ts[i] {
-		i++
-	}
-	segs := make([]string, 0, len(fd)-i+len(ts)-i)
-	for range fd[i:] {
-		segs = append(segs, "..")
-	}
-	for _, s := range ts[i:] {
-		segs = append(segs, url.PathEscape(s))
-	}
-	return strings.Join(segs, "/")
-}
-
-// root is the way from output file out back to the root.
-func root(out string) string {
-	return strings.TrimSuffix(rel(out, "index.html"), "index.html")
-}
+func href(from, to *site.Page) string { return site.Rel(from.Out, to.Out) }

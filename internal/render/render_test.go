@@ -68,15 +68,6 @@ func TestPageHasEveryPart(t *testing.T) {
 	}
 }
 
-func TestRoot(t *testing.T) {
-	cases := map[string]string{"index.html": "", "a/b.html": "../", "a/b/c.html": "../../"}
-	for in, want := range cases {
-		if got := root(in); got != want {
-			t.Errorf("root(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func build(t *testing.T, ps []*site.Page) *Renderer {
 	t.Helper()
 	r, err := New(theme.Files(), nav.Build(ps, nil), "Notes")

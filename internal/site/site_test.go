@@ -37,3 +37,32 @@ func TestLabelAndHeadings(t *testing.T) {
 		t.Error("HasHeading is wrong")
 	}
 }
+
+func TestRoot(t *testing.T) {
+	cases := map[string]string{"index.html": "", "a/b.html": "../", "a/b/c.html": "../../"}
+	for in, want := range cases {
+		if got := Root(in); got != want {
+			t.Errorf("Root(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRel(t *testing.T) {
+	cases := []struct{ from, to, want string }{
+		{"index.html", "a.html", "a.html"},
+		{"a/b.html", "a/c.html", "c.html"},
+		{"a/b.html", "index.html", "../index.html"},
+		{"a/b.html", "c/d.html", "../c/d.html"},
+		{"index.html", "a b.html", "a%20b.html"},
+		{"index.html", "c#.html", "c%23.html"},
+		{"index.html", "q?.html", "q%3F.html"},
+		{"index.html", "50%.html", "50%25.html"},
+		{"x y/i.html", "x y/c#.html", "c%23.html"},
+		{"a/i.html", "x y/c#.html", "../x%20y/c%23.html"},
+	}
+	for _, c := range cases {
+		if got := Rel(c.from, c.to); got != c.want {
+			t.Errorf("Rel(%q, %q) = %q, want %q", c.from, c.to, got, c.want)
+		}
+	}
+}
