@@ -1,5 +1,5 @@
-// Package markdown parses pages with goldmark (GFM, GitHub-style heading IDs)
-// and renders them to HTML once their links are rewritten.
+// Package markdown parses pages with goldmark (GFM, GitHub-style heading IDs,
+// GFM callouts) and renders them to HTML once their links are rewritten.
 package markdown
 
 import (
@@ -11,6 +11,7 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
@@ -23,6 +24,10 @@ func New() goldmark.Markdown {
 		goldmark.WithExtensions(extension.GFM),
 		goldmark.WithParserOptions(parser.WithASTTransformers(
 			util.Prioritized(headingIDs{}, 100),
+			util.Prioritized(callouts{}, 200),
+		)),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(
+			util.Prioritized(calloutRenderer{}, 100),
 		)),
 	)
 }
