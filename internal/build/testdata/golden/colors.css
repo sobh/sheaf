@@ -1,0 +1,35 @@
+/* Colour tokens: the only place colours are set. Names follow palette's
+ * semantic layer; the values are Fullerene's zinc greys. Replace this file
+ * (theme/colors.css) to restyle a site. */
+:root {
+	color-scheme: light dark;
+	--bg: #ffffff;
+	--bg-subtle: #f4f4f5;
+	--bg-panel: #fafafa;
+	--fg: #09090b;
+	--fg-muted: #52525b;
+	--border: #e4e4e7;
+	--link: #2563eb;
+	--info: #3b82f6;
+	--success: #22c55e;
+	--hint: #a855f7;
+	--warning: #f59e0b;
+	--error: #ef4444;
+	--shadow: rgb(0 0 0 / .3);
+	--backdrop: rgb(0 0 0 / .4);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		/* One step up from near-black: easier on the eyes */
+		--bg: #18181b;
+		--bg-subtle: #27272a;
+		--bg-panel: #111111;
+		--fg: #e4e4e7;
+		--fg-muted: #a1a1aa;
+		--border: #3f3f46;
+		--link: #60a5fa;
+		--shadow: rgb(0 0 0 / .6);
+		--backdrop: rgb(0 0 0 / .6);
+	}
+}
