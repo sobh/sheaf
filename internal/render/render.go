@@ -4,11 +4,12 @@ package render
 
 import (
 	"bytes"
+	"cmp"
 	"html/template"
 	"io/fs"
+	"net/url"
 	"path"
-	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/sobh/sheaf/internal/nav"
@@ -59,19 +60,24 @@ func New(theme fs.FS, tree *nav.Tree, title string) (*Renderer, error) {
 	return &Renderer{tmpl: tmpl, tree: tree, title: title}, nil
 }
 
-// Page renders p, whose Markdown is already rendered as content.
+// Page renders p. content is inserted unescaped, so it must be HTML produced
+// by the site's own Markdown renderer, never untrusted markup.
 func (r *Renderer) Page(p *site.Page, content []byte) ([]byte, error) {
 	d := Data{Page: p, Root: root(p.Out), Content: template.HTML(content)}
 	d.Site.Title = r.title
 	section := r.tree.Section(p)
 	for _, s := range r.tree.Sections {
-		d.Sections = append(d.Sections, r.link(p, s, s == section))
-	}
-	d.Menu = r.items(p, r.tree.Menu(p).Children)
-	for _, c := range r.tree.Breadcrumbs(p) {
-		if c.Page != nil || c.Dir != "." {
-			d.Breadcrumbs = append(d.Breadcrumbs, r.link(p, c, false))
+		l := link(p, s, s == section)
+		if l.Href == "" {
+			if first := firstPage(s); first != nil {
+				l.Href = href(p, first)
+			}
 		}
+		d.Sections = append(d.Sections, l)
+	}
+	d.Menu = items(p, r.tree.Menu(p).Children)
+	for _, c := range r.tree.Breadcrumbs(p) {
+		d.Breadcrumbs = append(d.Breadcrumbs, link(p, c, false))
 	}
 	for _, h := range p.Headings {
 		if h.Level == 2 || h.Level == 3 {
@@ -88,8 +94,11 @@ func (r *Renderer) Page(p *site.Page, content []byte) ([]byte, error) {
 	for _, b := range p.Backlinks {
 		d.Backlinks = append(d.Backlinks, Link{Label: b.Label(), Href: href(p, b)})
 	}
-	sort.Slice(d.Backlinks, func(i, j int) bool {
-		return strings.ToLower(d.Backlinks[i].Label) < strings.ToLower(d.Backlinks[j].Label)
+	slices.SortFunc(d.Backlinks, func(a, b Link) int {
+		if c := cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Href, b.Href)
 	})
 	var buf bytes.Buffer
 	if err := r.tmpl.Execute(&buf, d); err != nil {
@@ -98,7 +107,21 @@ func (r *Renderer) Page(p *site.Page, content []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func (r *Renderer) link(from *site.Page, n *nav.Node, current bool) Link {
+// firstPage is the first page under n in depth-first order, the order the
+// nav uses: n's own page, then its children.
+func firstPage(n *nav.Node) *site.Page {
+	if n.Page != nil {
+		return n.Page
+	}
+	for _, c := range n.Children {
+		if p := firstPage(c); p != nil {
+			return p
+		}
+	}
+	return nil
+}
+
+func link(from *site.Page, n *nav.Node, current bool) Link {
 	l := Link{Label: n.Label(), Current: current}
 	if n.Page != nil {
 		l.Href = href(from, n.Page)
@@ -106,40 +129,46 @@ func (r *Renderer) link(from *site.Page, n *nav.Node, current bool) Link {
 	return l
 }
 
-func (r *Renderer) items(from *site.Page, nodes []*nav.Node) []Item {
-	var items []Item
+func items(from *site.Page, nodes []*nav.Node) []Item {
+	var out []Item
 	for _, n := range nodes {
-		it := Item{Link: r.link(from, n, n.Page == from)}
-		it.Children = r.items(from, n.Children)
-		it.Open = holds(n, from)
-		items = append(items, it)
-	}
-	return items
-}
-
-// holds reports whether p is n's page or under it.
-func holds(n *nav.Node, p *site.Page) bool {
-	if n.Page == p {
-		return true
-	}
-	for _, c := range n.Children {
-		if holds(c, p) {
-			return true
+		it := Item{Link: link(from, n, n.Page == from)}
+		it.Children = items(from, n.Children)
+		it.Open = n.Page == from
+		for _, c := range it.Children {
+			it.Open = it.Open || c.Open
 		}
+		out = append(out, it)
 	}
-	return false
+	return out
 }
 
 // href is the relative link from page from to page to.
-func href(from, to *site.Page) string {
-	rel, err := filepath.Rel(path.Dir(from.Out), to.Out)
-	if err != nil {
-		return to.Out
+func href(from, to *site.Page) string { return rel(from.Out, to.Out) }
+
+// rel is the relative link from output file from to output file to, on slash
+// paths, with each segment escaped.
+func rel(from, to string) string {
+	var fd []string
+	if d := path.Dir(from); d != "." {
+		fd = strings.Split(d, "/")
 	}
-	return filepath.ToSlash(rel)
+	ts := strings.Split(to, "/")
+	i := 0
+	for i < len(fd) && i < len(ts)-1 && fd[i] == ts[i] {
+		i++
+	}
+	segs := make([]string, 0, len(fd)-i+len(ts)-i)
+	for range fd[i:] {
+		segs = append(segs, "..")
+	}
+	for _, s := range ts[i:] {
+		segs = append(segs, url.PathEscape(s))
+	}
+	return strings.Join(segs, "/")
 }
 
 // root is the way from output file out back to the root.
 func root(out string) string {
-	return strings.Repeat("../", strings.Count(out, "/"))
+	return strings.TrimSuffix(rel(out, "index.html"), "index.html")
 }

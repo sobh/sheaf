@@ -15,13 +15,13 @@ func pages() []*site.Page {
 	}
 	home := mk("index.md", "Home")
 	sw := mk("software/index.md", "Software")
-	os := mk("software/os/index.md", "Operating Systems")
+	osIdx := mk("software/os/index.md", "Operating Systems")
 	arch := mk("software/os/arch.md", "Arch")
 	void := mk("software/os/void.md", "Void")
 	trading := mk("trading/index.md", "Trading")
 	arch.Headings = []site.Heading{{Level: 1, ID: "arch", Text: "Arch"}, {Level: 2, ID: "install", Text: "Install"}, {Level: 4, ID: "deep", Text: "Deep"}}
 	arch.Backlinks = []*site.Page{void, home}
-	return []*site.Page{home, sw, os, arch, void, trading}
+	return []*site.Page{home, sw, osIdx, arch, void, trading}
 }
 
 func renderArch(t *testing.T) string {
@@ -73,6 +73,81 @@ func TestRoot(t *testing.T) {
 	for in, want := range cases {
 		if got := root(in); got != want {
 			t.Errorf("root(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func build(t *testing.T, ps []*site.Page) *Renderer {
+	t.Helper()
+	r, err := New(theme.Files(), nav.Build(ps, nil), "Notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestSectionWithoutIndexLinksFirstPage(t *testing.T) {
+	mk := func(src, title string) *site.Page {
+		return &site.Page{Src: src, Out: strings.TrimSuffix(src, ".md") + ".html", Title: title}
+	}
+	home := mk("index.md", "Home")
+	z := mk("notes/z.md", "Z")
+	x := mk("notes/deep/x.md", "X")
+	ps := []*site.Page{home, z, x}
+	r := build(t, ps)
+	out, err := r.Page(home, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// "Deep" sorts before "Z"; the folder has no index, so its first page
+	// is x.
+	if want := `<a href="notes/deep/x.html">Notes</a>`; !strings.Contains(string(out), want) {
+		t.Errorf("missing %s in\n%s", want, out)
+	}
+	if strings.Contains(string(out), `href=""`) {
+		t.Error("empty href")
+	}
+}
+
+func TestBacklinksStable(t *testing.T) {
+	mk := func(src, title string) *site.Page {
+		return &site.Page{Src: src, Out: strings.TrimSuffix(src, ".md") + ".html", Title: title}
+	}
+	a := mk("a/same.md", "Same")
+	b := mk("b/same.md", "same")
+	target := mk("t.md", "T")
+	for _, order := range [][]*site.Page{{a, b}, {b, a}} {
+		target.Backlinks = order
+		r := build(t, []*site.Page{a, b, target})
+		out, err := r.Page(target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "<li><a href=\"a/same.html\">Same</a></li>\n<li><a href=\"b/same.html\">same</a></li>"
+		if !strings.Contains(string(out), want) {
+			t.Errorf("order %v: backlinks not sorted by href:\n%s", order[0].Src, out)
+		}
+	}
+}
+
+func TestHref(t *testing.T) {
+	cases := []struct{ from, to, want string }{
+		{"a/b.html", "a/c.html", "c.html"},
+		{"a/b.html", "a/x/y/c.html", "x/y/c.html"},
+		{"a/x/y/b.html", "a/c.html", "../../c.html"},
+		{"a/b.html", "c/d.html", "../c/d.html"},
+		{"a/x/b.html", "a/y/c.html", "../y/c.html"},
+		{"a/b.html", "index.html", "../index.html"},
+		{"index.html", "a/b.html", "a/b.html"},
+		{"index.html", "c.html", "c.html"},
+		{"a/b.html", "a/c#.html", "c%23.html"},
+		{"a/b.html", "a b/c d.html", "../a%20b/c%20d.html"},
+		{"a/b.html", "a/a b.html", "a%20b.html"},
+	}
+	for _, c := range cases {
+		got := href(&site.Page{Out: c.from}, &site.Page{Out: c.to})
+		if got != c.want {
+			t.Errorf("href(%q, %q) = %q, want %q", c.from, c.to, got, c.want)
 		}
 	}
 }
