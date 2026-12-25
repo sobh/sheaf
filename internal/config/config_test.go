@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -20,6 +21,8 @@ func TestLoadMissingFileGivesDefaults(t *testing.T) {
 func TestLoadReadsKeys(t *testing.T) {
 	root := t.TempDir()
 	data := `title = "Notes"
+url = "https://example.org/notes/"
+search = "pagefind"
 sections = ["software", "trading"]
 exclude = ["lists/scripts"]
 
@@ -35,6 +38,8 @@ command = ""
 	}
 	want := Config{
 		Title:    "Notes",
+		URL:      "https://example.org/notes/",
+		Search:   "pagefind",
 		Sections: []string{"software", "trading"},
 		Exclude:  []string{"lists/scripts"},
 		Mermaid:  Mermaid{Command: ""},
@@ -65,5 +70,17 @@ func TestLoadBadTOML(t *testing.T) {
 	}
 	if _, err := Load(root); err == nil {
 		t.Error("want an error for bad TOML")
+	}
+}
+
+func TestLoadRejectsUnknownKeys(t *testing.T) {
+	for _, data := range []string{"excludes = [\"x\"]", "[mermaid]\ncmd = \"\""} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, File), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "unknown key") {
+			t.Errorf("%q: err = %v, want an unknown key error", data, err)
+		}
 	}
 }

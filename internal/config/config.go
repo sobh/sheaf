@@ -3,6 +3,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 
@@ -32,15 +33,20 @@ func Default() Config {
 	return Config{Mermaid: Mermaid{Command: "mmdc"}}
 }
 
-// Load reads root/sheaf.toml over the defaults. A missing file is fine.
+// Load reads root/sheaf.toml over the defaults. A missing file is fine; a
+// bad one, or one with a key sheaf doesn't know (a typo would otherwise do
+// nothing, silently), is an error.
 func Load(root string) (Config, error) {
 	cfg := Default()
-	_, err := toml.DecodeFile(filepath.Join(root, File), &cfg)
+	md, err := toml.DecodeFile(filepath.Join(root, File), &cfg)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Default(), nil
+		return cfg, nil
 	}
 	if err != nil {
 		return Config{}, err
+	}
+	if unknown := md.Undecoded(); len(unknown) > 0 {
+		return Config{}, fmt.Errorf("unknown key %q", unknown[0].String())
 	}
 	return cfg, nil
 }
