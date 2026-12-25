@@ -96,9 +96,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintln(stderr, p)
 	}
-	failed := res.Problems.FailedFiles()
-	if failed > 0 {
-		fmt.Fprintf(stderr, "%s failed, %d built\n", plural(failed, "page"), res.Pages-failed)
+	if res.FailedPages > 0 {
+		fmt.Fprintf(stderr, "%s failed, %d built\n", plural(res.FailedPages, "page"), res.Pages-res.FailedPages)
+		return 1
+	}
+	if n := res.Problems.Errors(); n > 0 {
+		fmt.Fprintf(stderr, "%s found, nothing written\n", plural(n, "error"))
 		return 1
 	}
 	if cmd == "build" {

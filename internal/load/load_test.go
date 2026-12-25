@@ -94,7 +94,7 @@ func TestPagesSkipsWhatIsNotAPage(t *testing.T) {
 		"public/index.md":       "# Output\n",
 	})
 	var ps site.Problems
-	pages, err := Pages(root, []string{"lists/scripts"}, []string{filepath.Join(root, "public")}, &ps)
+	pages, _, err := Pages(root, []string{"lists/scripts"}, []string{filepath.Join(root, "public")}, &ps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestParseYAMLErrorUsesFileLine(t *testing.T) {
 
 func TestPagesBadGlob(t *testing.T) {
 	var ps site.Problems
-	_, err := Pages(t.TempDir(), []string{"[x"}, nil, &ps)
+	_, _, err := Pages(t.TempDir(), []string{"[x"}, nil, &ps)
 	if err == nil || !strings.Contains(err.Error(), `exclude "[x"`) {
 		t.Errorf("err = %v", err)
 	}
@@ -186,7 +186,7 @@ func TestPagesRelativeRoot(t *testing.T) {
 	})
 	t.Chdir(dir)
 	var ps site.Problems
-	pages, err := Pages("site", nil, []string{"site/./public", "site/nothing/../public"}, &ps)
+	pages, _, err := Pages("site", nil, []string{"site/./public", "site/nothing/../public"}, &ps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,9 +207,12 @@ func TestPagesUnreadableFileIsAProblem(t *testing.T) {
 		t.Skip(err)
 	}
 	var ps site.Problems
-	pages, err := Pages(root, nil, nil, &ps)
+	pages, found, err := Pages(root, nil, nil, &ps)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if found != 2 {
+		t.Errorf("found = %d, want 2 (the unreadable file counts)", found)
 	}
 	if len(pages) != 1 || pages[0].Src != "ok.md" {
 		t.Errorf("pages = %v", pages)
@@ -217,5 +220,22 @@ func TestPagesUnreadableFileIsAProblem(t *testing.T) {
 	if len(ps.List) != 1 || ps.List[0].File != "dangling.md" || ps.List[0].Line != 0 ||
 		!strings.HasPrefix(ps.List[0].Msg, "read: ") {
 		t.Errorf("problems = %+v", ps.List)
+	}
+}
+
+func TestPagesFoundCountsFailedButNotDrafts(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"good.md":  "# Good\n",
+		"bad.md":   "---\ntitle: [\n---\n# Bad\n",
+		"draft.md": "---\ndraft: true\n---\n# Draft\n",
+	})
+	var ps site.Problems
+	pages, found, err := Pages(root, nil, nil, &ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 1 || found != 2 || ps.FailedFiles() != 1 {
+		t.Errorf("pages=%d found=%d failed=%d, want 1, 2, 1", len(pages), found, ps.FailedFiles())
 	}
 }

@@ -23,26 +23,29 @@ var reserved = map[string]bool{"theme": true, "static": true}
 
 // Pages reads every page under root, skipping hidden folders, node_modules,
 // the reserved folders, the folders in skip (absolute paths, such as the
-// output), the exclude globs, and drafts.
-func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*site.Page, error) {
+// output), the exclude globs, and drafts. It also returns how many Markdown
+// files it found, counting the ones that failed to read or parse but not
+// drafts, so a caller can tell how many pages the site has.
+func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*site.Page, int, error) {
 	for _, g := range exclude {
 		if _, err := path.Match(g, ""); err != nil {
-			return nil, fmt.Errorf("exclude %q: %v", g, err)
+			return nil, 0, fmt.Errorf("exclude %q: %v", g, err)
 		}
 	}
 	root, err := filepath.Abs(root)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	skips := make([]string, 0, len(skip))
 	for _, s := range skip {
 		abs, err := filepath.Abs(s)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		skips = append(skips, filepath.Clean(abs))
 	}
 	var pages []*site.Page
+	found := 0
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -65,17 +68,20 @@ func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*
 			return nil
 		}
 		data, err := os.ReadFile(p)
+		found++
 		if err != nil {
 			ps.Errorf(rel, 0, "read: %v", err)
 			return nil
 		}
 		page, ok := Parse(rel, data, ps)
-		if ok && !page.Meta.Draft {
+		if ok && page.Meta.Draft {
+			found--
+		} else if ok {
 			pages = append(pages, page)
 		}
 		return nil
 	})
-	return pages, err
+	return pages, found, err
 }
 
 func skipDir(abs, rel, name string, skip []string) bool {

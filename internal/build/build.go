@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/sobh/sheaf/internal/config"
 	"github.com/sobh/sheaf/internal/links"
@@ -26,33 +27,45 @@ import (
 // Options says what to build and whether to write it.
 type Options struct {
 	Root  string // the source folder
-	Out   string // the output folder
+	Out   string // the output folder; may be empty when Write is false
 	Write bool   // false checks only
 }
 
 // Result is what a build found.
 type Result struct {
-	Problems site.Problems
-	Pages    int
+	Problems    site.Problems
+	Pages       int // the site's pages: every Markdown file found, drafts apart
+	FailedPages int // the pages with at least one error
 }
 
 // Run builds the site. An error means the build could not run at all;
 // problems in the content are in the result.
 func Run(opt Options) (*Result, error) {
-	if opt.Out == "" {
+	if opt.Out == "" && opt.Write {
 		return nil, errors.New("no output folder given")
 	}
 	root, err := filepath.Abs(opt.Root)
 	if err != nil {
 		return nil, err
 	}
-	out, err := filepath.Abs(opt.Out)
-	if err != nil {
-		return nil, err
-	}
-	if opt.Write {
-		if err := output.Check(root, out); err != nil {
+	out := ""
+	if opt.Out != "" {
+		if out, err = filepath.Abs(opt.Out); err != nil {
 			return nil, err
+		}
+		if opt.Write {
+			if err := output.Check(root, out); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// A build skips its output folder. A check skips it only when it is a
+	// previous build, so pages that a build would load are checked too.
+	var skip []string
+	if out != "" {
+		_, err := os.Stat(filepath.Join(out, output.Marker))
+		if opt.Write || err == nil {
+			skip = []string{out}
 		}
 	}
 	cfg, err := config.Load(root)
@@ -62,12 +75,20 @@ func Run(opt Options) (*Result, error) {
 	res := &Result{}
 	ps := &res.Problems
 
-	pages, err := load.Pages(root, cfg.Exclude, []string{out}, ps)
+	pages, found, err := load.Pages(root, cfg.Exclude, skip, ps)
 	if err != nil {
 		return nil, err
 	}
 	sort.Slice(pages, func(i, j int) bool { return pages[i].Src < pages[j].Src })
-	res.Pages = len(pages)
+	res.Pages = found
+	// Everything the load reported is on a page that did not load.
+	isPage := map[string]bool{}
+	for _, p := range ps.List {
+		isPage[p.File] = true
+	}
+	for _, p := range pages {
+		isPage[p.Src] = true
+	}
 
 	md := markdown.New()
 	for _, p := range pages {
@@ -89,18 +110,38 @@ func Run(opt Options) (*Result, error) {
 		return nil, fmt.Errorf("theme: %w", err)
 	}
 
+	failed := map[string]bool{}
 	files := map[string]output.File{}
-	source := map[string]string{} // output path → what made it, for clashes
-	add := func(f output.File, from string) {
+	type origin struct {
+		path    string // the site's own path to the source; "" for the built-in theme
+		builtIn bool
+	}
+	source := map[string]origin{} // output path → what made it, for clashes
+	// add records f, made from the site's file at path (or built in). A
+	// clash is filed under the site's path, never under a label.
+	add := func(f output.File, path string, builtIn bool) {
 		if f.Path == output.Marker {
-			ps.Errorf(from, 0, "%s is reserved for sheaf's own marker", f.Path)
+			ps.Errorf(path, 0, "%s is reserved for sheaf's own marker", f.Path)
 			return
 		}
 		if prev, ok := source[f.Path]; ok {
-			ps.Errorf(from, 0, "%s is also made by %s", f.Path, prev)
+			switch {
+			case builtIn:
+				ps.Errorf(prev.path, 0, "%s is also made by the built-in theme", f.Path)
+			case prev.builtIn:
+				ps.Errorf(path, 0, "%s is also made by the built-in theme", f.Path)
+			default:
+				ps.Errorf(path, 0, "%s is also made by %s", f.Path, prev.path)
+			}
 			return
 		}
-		source[f.Path] = from
+		if f.From != "" {
+			if err := readable(f.From); err != nil {
+				ps.Errorf(path, 0, "cannot copy: %v", err)
+				return
+			}
+		}
+		source[f.Path] = origin{path, builtIn}
 		files[f.Path] = f
 	}
 	for _, p := range pages {
@@ -114,24 +155,31 @@ func Run(opt Options) (*Result, error) {
 			ps.Errorf(p.Src, 0, "template: %v", err)
 			continue
 		}
-		add(output.File{Path: p.Out, Data: html}, p.Src)
+		add(output.File{Path: p.Out, Data: html}, p.Src, false)
 	}
 	for _, a := range slices.Sorted(maps.Keys(resolver.Assets)) {
-		add(output.File{Path: a, From: filepath.Join(root, filepath.FromSlash(a))}, a)
+		add(output.File{Path: a, From: filepath.Join(root, filepath.FromSlash(a))}, a, false)
 	}
 	fromDisk, builtIn, err := theme.Assets(themeDir)
 	if err != nil {
 		return nil, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(builtIn)) {
-		add(output.File{Path: name, Data: builtIn[name]}, "built-in theme "+name)
+		add(output.File{Path: name, Data: builtIn[name]}, "", true)
 	}
 	for _, name := range slices.Sorted(maps.Keys(fromDisk)) {
-		add(output.File{Path: name, From: fromDisk[name]}, "theme/"+name)
+		add(output.File{Path: name, From: fromDisk[name]}, "theme/"+name, false)
 	}
 	if err := addStatic(filepath.Join(root, "static"), add); err != nil {
 		return nil, err
 	}
+
+	for _, p := range ps.List {
+		if !p.Warning && isPage[p.File] {
+			failed[p.File] = true
+		}
+	}
+	res.FailedPages = len(failed)
 
 	if !opt.Write || ps.Errors() > 0 {
 		return res, nil
@@ -143,22 +191,65 @@ func Run(opt Options) (*Result, error) {
 	return res, output.Write(out, list)
 }
 
-// addStatic adds every file under dir, as it is, at the same path.
-func addStatic(dir string, add func(output.File, string)) error {
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
+// readable checks that from, followed through symlinks, is a regular file
+// that can be opened. The error says why, without the file's full path.
+func readable(from string) error {
+	info, err := os.Stat(from)
+	if err == nil && !info.Mode().IsRegular() {
+		return errors.New("not a regular file")
+	}
+	if err == nil {
+		var f *os.File
+		if f, err = os.Open(from); err == nil {
+			f.Close()
 		}
-		rel, err := filepath.Rel(dir, p)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		add(output.File{Path: rel, From: p}, "static/"+rel)
-		return nil
-	})
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	return err
+}
+
+// addStatic adds every file under dir, as it is, at the same path. A
+// symlinked folder is walked into, its files added under the link's name.
+func addStatic(dir string, add func(output.File, string, bool)) error {
+	err := walkStatic(dir, "", nil, add)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return err
+}
+
+func walkStatic(dir, prefix string, chain []string, add func(output.File, string, bool)) error {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(chain, real) {
+		return fmt.Errorf("static/%s: symlink loop", strings.TrimSuffix(prefix, "/"))
+	}
+	chain = append(chain, real)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		rel := prefix + e.Name()
+		isDir := e.IsDir()
+		if e.Type()&fs.ModeSymlink != 0 {
+			if info, err := os.Stat(p); err == nil && info.IsDir() {
+				isDir = true
+			}
+		}
+		if isDir {
+			if err := walkStatic(p, rel+"/", chain, add); err != nil {
+				return err
+			}
+			continue
+		}
+		add(output.File{Path: rel, From: p}, "static/"+rel, false)
+	}
+	return nil
 }

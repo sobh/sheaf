@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/sobh/sheaf/internal/output"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -223,10 +225,11 @@ func TestOutputClashes(t *testing.T) {
 }
 
 func TestEmptyOutputIsRejected(t *testing.T) {
-	for _, write := range []bool{false, true} {
-		if _, err := Run(Options{Root: "testdata/site", Write: write}); err == nil {
-			t.Errorf("write=%v: want an error for an empty output path", write)
-		}
+	if _, err := Run(Options{Root: "testdata/site", Write: true}); err == nil {
+		t.Error("want an error for an empty output path when writing")
+	}
+	if _, err := Run(Options{Root: "testdata/site"}); err != nil {
+		t.Errorf("check needs no output path: %v", err)
 	}
 }
 
@@ -275,5 +278,136 @@ func TestSiteWithoutRootIndexBuilds(t *testing.T) {
 	}
 	if res.Problems.Errors() != 0 || res.Pages != 2 {
 		t.Fatalf("problems=%v pages=%d", res.Problems.List, res.Pages)
+	}
+}
+
+func problems(res *Result) []string {
+	var got []string
+	for _, p := range res.Problems.Sorted() {
+		got = append(got, p.String())
+	}
+	return got
+}
+
+func TestCountsPagesNotFiles(t *testing.T) {
+	root := writeSite(t, map[string]string{
+		"index.md":       "# Home\n\n![x](style.css)\n",
+		"style.css":      "body{}",
+		"bad.md":         "---\ntitle: [\n---\n# Bad\n",
+		"static/img.png": "x",
+	})
+	res, err := Run(Options{Root: root, Out: filepath.Join(t.TempDir(), "public")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Pages != 2 || res.FailedPages != 1 {
+		t.Errorf("pages=%d failed=%d, want 2 and 1; problems: %q", res.Pages, res.FailedPages, problems(res))
+	}
+	var onStyle bool
+	for _, p := range problems(res) {
+		onStyle = onStyle || p == "style.css: style.css is also made by the built-in theme"
+	}
+	if !onStyle {
+		t.Errorf("problems = %q, want the style.css clash under style.css", problems(res))
+	}
+}
+
+func TestBuiltInClashWithStaticNamesBuiltInTheme(t *testing.T) {
+	root := writeSite(t, map[string]string{"index.md": "# Home\n", "static/style.css": "x"})
+	res, err := Run(Options{Root: root, Out: filepath.Join(t.TempDir(), "public")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"static/style.css: style.css is also made by the built-in theme"}
+	if got := problems(res); !slices.Equal(got, want) || res.FailedPages != 0 {
+		t.Errorf("problems = %q failed=%d, want %q and 0", got, res.FailedPages, want)
+	}
+}
+
+func TestCheckLoadsPagesUnderPublicUnlessItIsABuild(t *testing.T) {
+	root := writeSite(t, map[string]string{"index.md": "# Home\n", "public/p.md": "# P\n"})
+	elsewhere := filepath.Join(t.TempDir(), "out")
+	res, err := Run(Options{Root: root, Out: filepath.Join(root, "public")})
+	if err != nil || res.Pages != 2 {
+		t.Fatalf("no marker: err=%v pages=%d, want 2", err, res.Pages)
+	}
+	res, err = Run(Options{Root: root})
+	if err != nil || res.Pages != 2 {
+		t.Fatalf("no out: err=%v pages=%d, want 2", err, res.Pages)
+	}
+	res, err = Run(Options{Root: root, Out: elsewhere, Write: true})
+	if err != nil || res.Pages != 2 {
+		t.Fatalf("build -o elsewhere: err=%v pages=%d, want 2", err, res.Pages)
+	}
+	if err := os.WriteFile(filepath.Join(root, "public", output.Marker), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err = Run(Options{Root: root, Out: filepath.Join(root, "public")})
+	if err != nil || res.Pages != 1 {
+		t.Fatalf("marker: err=%v pages=%d, want 1", err, res.Pages)
+	}
+}
+
+func TestSymlinkedStaticFolderIsCopied(t *testing.T) {
+	root := writeSite(t, map[string]string{"index.md": "# Home\n"})
+	target := writeSite(t, map[string]string{"a.txt": "A", "sub/b.txt": "B"})
+	if err := os.MkdirAll(filepath.Join(root, "static"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "static", "linkdir")); err != nil {
+		t.Skip(err)
+	}
+	out := filepath.Join(t.TempDir(), "public")
+	res, err := Run(Options{Root: root, Out: out, Write: true})
+	if err != nil || res.Problems.Errors() != 0 {
+		t.Fatalf("err=%v problems=%q", err, problems(res))
+	}
+	for name, want := range map[string]string{"linkdir/a.txt": "A", "linkdir/sub/b.txt": "B"} {
+		data, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name)))
+		if err != nil || string(data) != want {
+			t.Errorf("%s = %q, %v; want %q", name, data, err, want)
+		}
+	}
+}
+
+func TestUnreadableStaticFileIsAProblemForCheckAndBuild(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read anything")
+	}
+	root := writeSite(t, map[string]string{"index.md": "# Home\n", "static/secret.txt": "x"})
+	if err := os.Chmod(filepath.Join(root, "static", "secret.txt"), 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, write := range []bool{false, true} {
+		out := filepath.Join(t.TempDir(), "public")
+		res, err := Run(Options{Root: root, Out: out, Write: write})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := problems(res)
+		if len(got) != 1 || got[0] != "static/secret.txt: cannot copy: permission denied" {
+			t.Errorf("write=%v: problems = %q", write, got)
+		}
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Errorf("write=%v: nothing may be written", write)
+		}
+	}
+}
+
+func TestBrokenStaticSymlinkIsAProblem(t *testing.T) {
+	root := writeSite(t, map[string]string{"index.md": "# Home\n"})
+	if err := os.MkdirAll(filepath.Join(root, "static"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(root, "static", "dead.txt")); err != nil {
+		t.Skip(err)
+	}
+	res, err := Run(Options{Root: root, Out: filepath.Join(t.TempDir(), "public")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := problems(res)
+	if len(got) != 1 || got[0] != "static/dead.txt: cannot copy: no such file or directory" {
+		t.Errorf("problems = %q", got)
 	}
 }
