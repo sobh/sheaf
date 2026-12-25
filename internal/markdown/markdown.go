@@ -12,6 +12,7 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
+	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
@@ -26,9 +27,12 @@ func New() goldmark.Markdown {
 			util.Prioritized(headingIDs{}, 100),
 			util.Prioritized(callouts{}, 200),
 		)),
-		goldmark.WithRendererOptions(renderer.WithNodeRenderers(
-			util.Prioritized(calloutRenderer{}, 100),
-		)),
+		goldmark.WithRendererOptions(
+			// Raw HTML (<kbd>, <br>) passes through: the content is the site
+			// owner's own writing, as on GitHub and Docusaurus
+			html.WithUnsafe(),
+			renderer.WithNodeRenderers(util.Prioritized(calloutRenderer{}, 100)),
+		),
 	)
 }
 

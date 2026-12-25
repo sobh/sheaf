@@ -139,3 +139,10 @@ func TestRepeatedHeadingIDsNeverCollide(t *testing.T) {
 		t.Errorf("ids = %s", got)
 	}
 }
+
+func TestRawHTMLPassesThrough(t *testing.T) {
+	p := parse(t, "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>.\n")
+	if got := render(t, p); !strings.Contains(got, "<kbd>Ctrl</kbd>") {
+		t.Errorf("raw HTML dropped: %s", got)
+	}
+}
