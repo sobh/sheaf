@@ -19,19 +19,20 @@ type headingIDs struct{}
 
 func (headingIDs) Transform(doc *ast.Document, reader text.Reader, _ parser.Context) {
 	src := reader.Source()
-	seen := map[string]int{}
+	issued := map[string]bool{}
+	next := map[string]int{}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		h, ok := n.(*ast.Heading)
 		if !entering || !ok {
 			return ast.WalkContinue, nil
 		}
-		id := Slug(PlainText(h, src))
-		if n := seen[id]; n > 0 {
-			seen[id] = n + 1
-			id += "-" + strconv.Itoa(n)
-		} else {
-			seen[id] = 1
+		base := Slug(PlainText(h, src))
+		id := base
+		for issued[id] {
+			next[base]++
+			id = base + "-" + strconv.Itoa(next[base])
 		}
+		issued[id] = true
 		h.SetAttributeString("id", []byte(id))
 		return ast.WalkSkipChildren, nil
 	})

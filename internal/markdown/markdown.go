@@ -101,19 +101,37 @@ func PlainText(n ast.Node, src []byte) string {
 		}
 		switch t := c.(type) {
 		case *ast.Text:
-			b.Write(t.Segment.Value(src))
+			seg := t.Segment.Value(src)
+			if !inCodeSpan(t) {
+				seg = util.ResolveEntityNames(util.ResolveNumericReferences(util.UnescapePunctuations(seg)))
+			}
+			b.Write(seg)
 			if t.SoftLineBreak() || t.HardLineBreak() {
 				b.WriteByte(' ')
 			}
 		case *ast.String:
 			b.Write(t.Value)
+		case *ast.AutoLink:
+			b.Write(t.Label(src))
 		}
 		return ast.WalkContinue, nil
 	})
 	return strings.TrimSpace(b.String())
 }
 
-// Line is the 1-based line of n within src, from its first text.
+// inCodeSpan reports whether n is inside a code span, whose text is literal.
+func inCodeSpan(n ast.Node) bool {
+	for p := n.Parent(); p != nil; p = p.Parent() {
+		if _, ok := p.(*ast.CodeSpan); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// Line is the 1-based line of n within src, from its first text. Inline
+// nodes without text (autolinks, empty links and images) are located from
+// their neighbouring text.
 func Line(n ast.Node, src []byte) int {
 	start := -1
 	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -123,6 +141,9 @@ func Line(n ast.Node, src []byte) int {
 		}
 		return ast.WalkContinue, nil
 	})
+	if start < 0 {
+		start = neighbourStart(n, src)
+	}
 	for p := n; start < 0 && p != nil; p = p.Parent() {
 		if p.Type() == ast.TypeBlock && p.Lines().Len() > 0 {
 			start = p.Lines().At(0).Start
@@ -132,4 +153,56 @@ func Line(n ast.Node, src []byte) int {
 		return 1
 	}
 	return 1 + bytes.Count(src[:start], []byte("\n"))
+}
+
+// neighbourStart finds the source offset of a text-less inline node: it
+// searches for the node's destination or label after the previous text, or
+// else uses the start of the next text. It returns -1 when it cannot tell.
+func neighbourStart(n ast.Node, src []byte) int {
+	var needle []byte
+	switch t := n.(type) {
+	case *ast.AutoLink:
+		needle = t.Label(src)
+	case *ast.Link:
+		needle = t.Destination
+	case *ast.Image:
+		needle = t.Destination
+	}
+	for p := n.PreviousSibling(); p != nil; p = p.PreviousSibling() {
+		if stop := lastTextStop(p); stop >= 0 {
+			if i := bytes.Index(src[stop:], needle); len(needle) > 0 && i >= 0 {
+				return stop + i
+			}
+			break
+		}
+	}
+	for p := n.NextSibling(); p != nil; p = p.NextSibling() {
+		if start := firstTextStart(p); start >= 0 {
+			return start
+		}
+	}
+	return -1
+}
+
+func lastTextStop(n ast.Node) int {
+	stop := -1
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		if t, ok := c.(*ast.Text); ok && entering {
+			stop = t.Segment.Stop
+		}
+		return ast.WalkContinue, nil
+	})
+	return stop
+}
+
+func firstTextStart(n ast.Node) int {
+	start := -1
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		if t, ok := c.(*ast.Text); ok && entering {
+			start = t.Segment.Start
+			return ast.WalkStop, nil
+		}
+		return ast.WalkContinue, nil
+	})
+	return start
 }

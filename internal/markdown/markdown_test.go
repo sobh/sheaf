@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -26,17 +27,17 @@ func render(t *testing.T, p *site.Page) string {
 }
 
 func TestSlug(t *testing.T) {
-	cases := map[string]string{
-		"Hello World":         "hello-world",
-		"🔍 Search":            "-search",
-		"C++ & Go: notes":     "c--go-notes",
-		"Café au lait":        "café-au-lait",
-		"snake_case and-dash": "snake_case-and-dash",
-		"7️⃣ Sync":            "7️⃣-sync",
+	cases := []struct{ in, want string }{
+		{"Hello World", "hello-world"},
+		{"🔍 Search", "-search"},
+		{"C++ & Go: notes", "c--go-notes"},
+		{"Café au lait", "café-au-lait"},
+		{"snake_case and-dash", "snake_case-and-dash"},
+		{"7️⃣ Sync", "7️⃣-sync"},
 	}
-	for in, want := range cases {
-		if got := Slug(in); got != want {
-			t.Errorf("Slug(%q) = %q, want %q", in, got, want)
+	for _, c := range cases {
+		if got := Slug(c.in); got != c.want {
+			t.Errorf("Slug(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -87,5 +88,54 @@ func TestLine(t *testing.T) {
 	})
 	if line != 4 {
 		t.Errorf("link line = %d, want 4", line)
+	}
+}
+
+func TestPlainTextDecodesEntitiesAndEscapes(t *testing.T) {
+	p := parse(t, "# A &amp; B \\*x\\*\n")
+	if p.Title != "A & B *x*" {
+		t.Errorf("title = %q", p.Title)
+	}
+	if got := p.Headings[0].ID; got != "a--b-x" {
+		t.Errorf("id = %q", got)
+	}
+	p = parse(t, "# Use `&amp;`\n")
+	if p.Title != "Use &amp;" {
+		t.Errorf("code span title = %q", p.Title)
+	}
+}
+
+func TestPlainTextKeepsAutolinks(t *testing.T) {
+	p := parse(t, "# T\n\nSee https://ex.com and <https://a.b> here\n")
+	if want := "See https://ex.com and https://a.b here"; p.Description != want {
+		t.Errorf("description = %q, want %q", p.Description, want)
+	}
+}
+
+func TestLineOfInlinesWithoutText(t *testing.T) {
+	p := parse(t, "first line\n<https://a.b>\n[](x.md)\n![](i.png)\n")
+	var lines []int
+	_ = ast.Walk(p.Doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		switch n.(type) {
+		case *ast.AutoLink, *ast.Link, *ast.Image:
+			if entering {
+				lines = append(lines, Line(n, p.Body))
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	if fmt.Sprint(lines) != "[2 3 4]" {
+		t.Errorf("lines = %v, want [2 3 4]", lines)
+	}
+}
+
+func TestRepeatedHeadingIDsNeverCollide(t *testing.T) {
+	p := parse(t, "## Foo\n\n## Foo\n\n## Foo 1\n")
+	var ids []string
+	for _, h := range p.Headings {
+		ids = append(ids, h.ID)
+	}
+	if got := strings.Join(ids, " "); got != "foo foo-1 foo-1-1" {
+		t.Errorf("ids = %s", got)
 	}
 }
