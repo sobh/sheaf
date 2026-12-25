@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -52,24 +53,53 @@ func Assets(dir string) (map[string]string, map[string][]byte, error) {
 	if !info.IsDir() {
 		return nil, nil, fmt.Errorf("theme: %s is not a folder", dir)
 	}
-	err = fs.WalkDir(os.DirFS(dir), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(d.Name(), ".") && p != "." {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() || p == "page.html" {
-			return nil
-		}
+	err = walkTheme(dir, "", map[string]bool{}, func(p string) {
 		fromDisk[p] = filepath.Join(dir, filepath.FromSlash(p))
 		delete(builtIn, p)
-		return nil
 	})
 	return fromDisk, builtIn, err
+}
+
+// walkTheme calls add for each regular file under dir/rel, following
+// symlinks to files and folders. A link that dangles or leads to anything
+// else is an error. seen holds the real paths of the folders being walked, to
+// stop link loops.
+func walkTheme(dir, rel string, seen map[string]bool, add func(string)) error {
+	cur := filepath.Join(dir, filepath.FromSlash(rel))
+	real, err := filepath.EvalSymlinks(cur)
+	if err != nil {
+		return err
+	}
+	if seen[real] {
+		return fmt.Errorf("theme: %s links back into itself", path.Join("theme", rel))
+	}
+	seen[real] = true
+	defer delete(seen, real)
+	entries, err := os.ReadDir(cur)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		p := path.Join(rel, e.Name())
+		info, err := os.Stat(filepath.Join(cur, e.Name()))
+		if err != nil {
+			return fmt.Errorf("theme: %s: %w", path.Join("theme", p), err)
+		}
+		switch {
+		case info.IsDir():
+			if err := walkTheme(dir, p, seen, add); err != nil {
+				return err
+			}
+		case !info.Mode().IsRegular():
+			return fmt.Errorf("theme: %s is not a regular file", path.Join("theme", p))
+		case p != "page.html":
+			add(p)
+		}
+	}
+	return nil
 }
 
 // Names returns the keys of m, sorted.

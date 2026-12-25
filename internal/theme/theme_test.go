@@ -139,3 +139,47 @@ func TestAssetsSymlinkedThemeAndDotfiles(t *testing.T) {
 		t.Errorf("disk = %q", got)
 	}
 }
+
+func TestAssetsFollowsSymlinks(t *testing.T) {
+	outside := t.TempDir()
+	pal := filepath.Join(outside, "palette.css")
+	if err := os.WriteFile(pal, []byte(":root{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(outside, "dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "dir", "f.png"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(pal, filepath.Join(dir, "colors.css")); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "dir"), filepath.Join(dir, "img")); err != nil {
+		t.Fatal(err)
+	}
+	disk, built, err := Assets(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disk["colors.css"] == "" {
+		t.Errorf("colors.css should be from disk: %v", Names(disk))
+	}
+	if _, ok := built["colors.css"]; ok {
+		t.Error("built-in colors.css should be replaced")
+	}
+	if disk["img/f.png"] == "" {
+		t.Errorf("files under a linked folder should be listed: %v", Names(disk))
+	}
+}
+
+func TestAssetsDanglingSymlink(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Join(dir, "missing"), filepath.Join(dir, "style.css")); err != nil {
+		t.Skip(err)
+	}
+	if _, _, err := Assets(dir); err == nil || !strings.Contains(err.Error(), "theme/style.css") {
+		t.Errorf("err = %v, want one naming theme/style.css", err)
+	}
+}
