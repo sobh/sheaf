@@ -29,6 +29,14 @@ func (n *Node) Label() string {
 	return folderLabel(n.Dir)
 }
 
+// key is the node's source path, for breaking ties.
+func (n *Node) key() string {
+	if n.Dir != "" {
+		return n.Dir
+	}
+	return n.Page.Src
+}
+
 func (n *Node) order() *int {
 	if n.Page != nil {
 		return n.Page.Meta.Order
@@ -41,12 +49,13 @@ type Tree struct {
 	Root     *Node
 	Sections []*Node // top-level folders, in header order
 	byPage   map[*site.Page]*Node
+	adjacent map[*site.Page][2]*site.Page // page -> {prev, next} in its menu
 }
 
 // Build makes the tree of pages. sections orders the header: folders named
 // there come first, in that order, the rest A–Z.
 func Build(pages []*site.Page, sections []string) *Tree {
-	t := &Tree{Root: &Node{Dir: "."}, byPage: map[*site.Page]*Node{}}
+	t := &Tree{Root: &Node{Dir: "."}, byPage: map[*site.Page]*Node{}, adjacent: map[*site.Page][2]*site.Page{}}
 	folders := map[string]*Node{".": t.Root}
 	var folder func(dir string) *Node
 	folder = func(dir string) *Node {
@@ -90,13 +99,48 @@ func Build(pages []*site.Page, sections []string) *Tree {
 		case ri > 0 || rj > 0:
 			return ri > 0
 		}
-		return false // already A–Z
+		return false // keep sibling order: order ascending, then A–Z
 	})
+	t.link(t.Root)
+	for _, s := range t.Sections {
+		t.link(s)
+	}
 	return t
 }
 
+// link records the previous and next page of every page under menu, depth
+// first. Pages at the root are linked through the whole tree, so the root
+// pass runs first and section passes only touch their own pages.
+func (t *Tree) link(menu *Node) {
+	var order []*site.Page
+	var walk func(n *Node)
+	walk = func(n *Node) {
+		if n.Page != nil {
+			order = append(order, n.Page)
+		}
+		for _, c := range n.Children {
+			walk(c)
+		}
+	}
+	walk(menu)
+	for i, p := range order {
+		if menu == t.Root && t.Section(p) != nil {
+			continue // a section page is linked within its section
+		}
+		var a [2]*site.Page
+		if i > 0 {
+			a[0] = order[i-1]
+		}
+		if i < len(order)-1 {
+			a[1] = order[i+1]
+		}
+		t.adjacent[p] = a
+	}
+}
+
 // sortTree orders siblings: by order ascending, those without one after, then
-// A–Z by label.
+// A–Z by label. Ties go to folders before pages, then to Dir or Page.Src in
+// byte order, so the result does not depend on the input order.
 func sortTree(n *Node) {
 	sort.SliceStable(n.Children, func(i, j int) bool {
 		a, b := n.Children[i], n.Children[j]
@@ -107,7 +151,14 @@ func sortTree(n *Node) {
 		case (oa == nil) != (ob == nil):
 			return oa != nil
 		}
-		return strings.ToLower(a.Label()) < strings.ToLower(b.Label())
+		la, lb := strings.ToLower(a.Label()), strings.ToLower(b.Label())
+		if la != lb {
+			return la < lb
+		}
+		if (a.Dir != "") != (b.Dir != "") {
+			return a.Dir != ""
+		}
+		return a.key() < b.key()
 	})
 	for _, c := range n.Children {
 		sortTree(c)
@@ -148,6 +199,9 @@ func (t *Tree) Breadcrumbs(p *site.Page) []*Node {
 	}
 	var crumbs []*Node
 	for a := n.Parent; a != nil; a = a.Parent {
+		if a == t.Root && a.Page == nil {
+			continue // no root index: "." is not a name
+		}
 		crumbs = append([]*Node{a}, crumbs...)
 	}
 	return crumbs
@@ -155,28 +209,8 @@ func (t *Tree) Breadcrumbs(p *site.Page) []*Node {
 
 // PrevNext are the pages before and after p in its menu, depth first.
 func (t *Tree) PrevNext(p *site.Page) (prev, next *site.Page) {
-	var order []*site.Page
-	var walk func(n *Node)
-	walk = func(n *Node) {
-		if n.Page != nil {
-			order = append(order, n.Page)
-		}
-		for _, c := range n.Children {
-			walk(c)
-		}
-	}
-	walk(t.Menu(p))
-	for i, q := range order {
-		if q == p {
-			if i > 0 {
-				prev = order[i-1]
-			}
-			if i < len(order)-1 {
-				next = order[i+1]
-			}
-		}
-	}
-	return prev, next
+	a := t.adjacent[p]
+	return a[0], a[1]
 }
 
 // folderLabel turns "open-bsd_notes" into "Open bsd notes".
