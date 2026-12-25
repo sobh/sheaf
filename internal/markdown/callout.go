@@ -38,7 +38,7 @@ func (callouts) Transform(doc *ast.Document, reader text.Reader, _ parser.Contex
 	src := reader.Source()
 	var quotes []*ast.Blockquote
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if q, ok := n.(*ast.Blockquote); ok && entering {
+		if q, ok := n.(*ast.Blockquote); ok && entering && q.Parent() == ast.Node(doc) {
 			quotes = append(quotes, q)
 		}
 		return ast.WalkContinue, nil
@@ -55,13 +55,17 @@ func (callouts) Transform(doc *ast.Document, reader text.Reader, _ parser.Contex
 		}
 		// Drop the marker's text from the paragraph, and the paragraph if
 		// nothing else is in it
+		// (the marker may be a link too, when it is also a link reference)
 		for c := para.FirstChild(); c != nil; {
 			next := c.NextSibling()
-			t, ok := c.(*ast.Text)
-			if !ok || t.Segment.Start >= first.Stop {
+			t, isText := c.(*ast.Text)
+			if !isText && firstTextStart(c) >= first.Stop {
 				break
 			}
 			para.RemoveChild(para, c)
+			if isText && (t.SoftLineBreak() || t.HardLineBreak() || t.Segment.Stop >= first.Stop) {
+				break
+			}
 			c = next
 		}
 		if para.ChildCount() == 0 {
