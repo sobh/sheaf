@@ -108,3 +108,114 @@ func TestPagesSkipsWhatIsNotAPage(t *testing.T) {
 		t.Errorf("pages = %v, want %s", got, want)
 	}
 }
+
+func TestParseEmptyFrontMatter(t *testing.T) {
+	var ps site.Problems
+	p, ok := Parse("a.md", []byte("---\n---\nbody\n"), &ps)
+	if !ok || string(p.Body) != "body\n" || p.BodyLine != 3 || p.Meta.Title != "" {
+		t.Errorf("ok=%v body=%q line=%d problems=%v", ok, p.Body, p.BodyLine, ps.List)
+	}
+	p, ok = Parse("a.md", []byte("---\n---"), &ps)
+	if !ok || len(p.Body) != 0 {
+		t.Errorf("at EOF: ok=%v page=%+v problems=%v", ok, p, ps.List)
+	}
+}
+
+func TestParseFencesWithTrailingSpace(t *testing.T) {
+	var ps site.Problems
+	p, ok := Parse("a.md", []byte("--- \ntitle: A\n---\t\nbody\n"), &ps)
+	if !ok || p.Meta.Title != "A" || string(p.Body) != "body\n" || p.BodyLine != 4 {
+		t.Errorf("ok=%v page=%+v problems=%v", ok, p, ps.List)
+	}
+}
+
+func TestParseBOM(t *testing.T) {
+	var ps site.Problems
+	p, ok := Parse("a.md", []byte("\xef\xbb\xbf---\ntitle: A\n---\nbody\n"), &ps)
+	if !ok || p.Meta.Title != "A" || string(p.Body) != "body\n" || p.BodyLine != 4 {
+		t.Errorf("ok=%v page=%+v problems=%v", ok, p, ps.List)
+	}
+	p, ok = Parse("b.md", []byte("\xef\xbb\xbf# Plain\n"), &ps)
+	if !ok || string(p.Body) != "# Plain\n" {
+		t.Errorf("plain: ok=%v body=%q", ok, p.Body)
+	}
+}
+
+func TestParseCRLF(t *testing.T) {
+	var ps site.Problems
+	p, ok := Parse("a.md", []byte("---\r\ntitle: A\r\n---\r\nbody\r\n"), &ps)
+	if !ok || p.Meta.Title != "A" || string(p.Body) != "body\n" || p.BodyLine != 4 {
+		t.Errorf("ok=%v page=%+v problems=%v", ok, p, ps.List)
+	}
+}
+
+func TestParseRuleInBody(t *testing.T) {
+	var ps site.Problems
+	p, ok := Parse("a.md", []byte("---\ntitle: A\n---\none\n\n---\n\ntwo\n"), &ps)
+	if !ok || string(p.Body) != "one\n\n---\n\ntwo\n" || p.BodyLine != 4 {
+		t.Errorf("ok=%v body=%q line=%d problems=%v", ok, p.Body, p.BodyLine, ps.List)
+	}
+}
+
+func TestParseYAMLErrorUsesFileLine(t *testing.T) {
+	var ps site.Problems
+	Parse("t.md", []byte("---\ntitle: a\nnav: b: c\n---\n"), &ps)
+	if len(ps.List) != 1 {
+		t.Fatalf("problems = %+v", ps.List)
+	}
+	got := ps.List[0]
+	if got.Line != 3 || strings.Contains(got.Msg, "line 2") {
+		t.Errorf("line=%d msg=%q, want file line only", got.Line, got.Msg)
+	}
+}
+
+func TestPagesBadGlob(t *testing.T) {
+	var ps site.Problems
+	_, err := Pages(t.TempDir(), []string{"[x"}, nil, &ps)
+	if err == nil || !strings.Contains(err.Error(), `exclude "[x"`) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestPagesRelativeRoot(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"site/index.md":      "# Home\n",
+		"site/public/out.md": "# Output\n",
+		"site/a/../b.md":     "# B\n",
+	})
+	t.Chdir(dir)
+	var ps site.Problems
+	pages, err := Pages("site", nil, []string{"site/./public", "site/nothing/../public"}, &ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range pages {
+		got = append(got, p.Src)
+	}
+	sort.Strings(got)
+	if strings.Join(got, " ") != "b.md index.md" {
+		t.Errorf("pages = %v", got)
+	}
+}
+
+func TestPagesUnreadableFileIsAProblem(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"ok.md": "# Ok\n"})
+	if err := os.Symlink(filepath.Join(root, "missing.md"), filepath.Join(root, "dangling.md")); err != nil {
+		t.Skip(err)
+	}
+	var ps site.Problems
+	pages, err := Pages(root, nil, nil, &ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 1 || pages[0].Src != "ok.md" {
+		t.Errorf("pages = %v", pages)
+	}
+	if len(ps.List) != 1 || ps.List[0].File != "dangling.md" || ps.List[0].Line != 0 ||
+		!strings.HasPrefix(ps.List[0].Msg, "read: ") {
+		t.Errorf("problems = %+v", ps.List)
+	}
+}

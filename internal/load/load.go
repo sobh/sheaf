@@ -4,6 +4,7 @@ package load
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -24,8 +25,25 @@ var reserved = map[string]bool{"theme": true, "static": true}
 // the reserved folders, the folders in skip (absolute paths, such as the
 // output), the exclude globs, and drafts.
 func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*site.Page, error) {
+	for _, g := range exclude {
+		if _, err := path.Match(g, ""); err != nil {
+			return nil, fmt.Errorf("exclude %q: %v", g, err)
+		}
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	skips := make([]string, 0, len(skip))
+	for _, s := range skip {
+		abs, err := filepath.Abs(s)
+		if err != nil {
+			return nil, err
+		}
+		skips = append(skips, filepath.Clean(abs))
+	}
 	var pages []*site.Page
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -38,7 +56,7 @@ func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*
 			return nil
 		}
 		if d.IsDir() {
-			if skipDir(p, rel, d.Name(), skip) || excluded(rel, exclude) {
+			if skipDir(p, rel, d.Name(), skips) || excluded(rel, exclude) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -48,7 +66,8 @@ func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*
 		}
 		data, err := os.ReadFile(p)
 		if err != nil {
-			return err
+			ps.Errorf(rel, 0, "read: %v", err)
+			return nil
 		}
 		page, ok := Parse(rel, data, ps)
 		if ok && !page.Meta.Draft {
@@ -98,32 +117,44 @@ func Parse(rel string, data []byte, ps *site.Problems) (*site.Page, bool) {
 		BodyLine: 1,
 	}
 	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	page.Body = data
-	if !bytes.HasPrefix(data, []byte("---\n")) {
+	first, rest, _ := bytes.Cut(data, []byte("\n"))
+	if !isFence(first) {
 		return page, true
 	}
-	rest := data[len("---\n"):]
-	end := bytes.Index(rest, []byte("\n---\n"))
-	bodyStart := end + len("\n---\n")
-	if end < 0 {
-		if !bytes.HasSuffix(rest, []byte("\n---")) {
-			ps.Errorf(rel, 1, "front matter: no closing ---")
-			return nil, false
+	// Scan for the first closing fence; lineNo is its file line.
+	var front []byte
+	closed := false
+	pos, lineNo := 0, 1
+	for pos < len(rest) {
+		line, tail, _ := bytes.Cut(rest[pos:], []byte("\n"))
+		lineNo++
+		if isFence(line) {
+			front, page.Body, closed = rest[:pos], tail, true
+			break
 		}
-		end = len(rest) - len("\n---")
-		bodyStart = len(rest)
+		pos += len(line) + 1
 	}
-	front := rest[:end]
-	if err := yaml.Unmarshal(front, &page.Meta); err != nil {
-		line := 1
-		if m := yamlLine.FindStringSubmatch(err.Error()); m != nil {
-			n, _ := strconv.Atoi(m[1])
-			line = 1 + n
-		}
-		ps.Errorf(rel, line, "front matter: %v", err)
+	if !closed {
+		ps.Errorf(rel, 1, "front matter: no closing ---")
 		return nil, false
 	}
-	page.Body = rest[bodyStart:]
-	page.BodyLine = 1 + bytes.Count(data[:len("---\n")+bodyStart], []byte("\n"))
+	if err := yaml.Unmarshal(front, &page.Meta); err != nil {
+		line := 1
+		msg := yamlLine.ReplaceAllStringFunc(err.Error(), func(m string) string {
+			n, _ := strconv.Atoi(m[len("line "):])
+			line = 1 + n
+			return "line " + strconv.Itoa(line)
+		})
+		ps.Errorf(rel, line, "front matter: %s", msg)
+		return nil, false
+	}
+	page.BodyLine = lineNo + 1
 	return page, true
+}
+
+// isFence reports whether line is "---" with optional trailing spaces or tabs.
+func isFence(line []byte) bool {
+	return string(bytes.TrimRight(line, " \t")) == "---"
 }
