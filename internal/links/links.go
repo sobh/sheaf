@@ -38,21 +38,37 @@ func (r *Resolver) Page(p *site.Page, ps *site.Problems) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
+		var dest *[]byte
 		switch l := n.(type) {
 		case *ast.Link:
-			l.Destination = []byte(r.resolve(p, string(l.Destination), markdown.Line(l, p.Body)+p.BodyLine-1, ps))
+			dest = &l.Destination
 		case *ast.Image:
-			l.Destination = []byte(r.resolve(p, string(l.Destination), markdown.Line(l, p.Body)+p.BodyLine-1, ps))
+			dest = &l.Destination
+		default:
+			return ast.WalkContinue, nil
 		}
+		line := markdown.Line(n, p.Body) + p.BodyLine - 1
+		*dest = []byte(r.resolve(p, string(*dest), line, ps))
 		return ast.WalkContinue, nil
 	})
 }
 
 // resolve returns the href for dest, written in page from, at line.
 func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Problems) string {
+	if dest == "" {
+		return dest
+	}
 	u, err := url.Parse(dest)
-	if err != nil || u.Scheme != "" || u.Host != "" || dest == "" {
-		return dest // external, or not a URL: leave it alone
+	if err != nil {
+		ps.Errorf(from.Src, line, "link to %s: invalid URL: %v", dest, err)
+		return dest
+	}
+	if u.Scheme != "" || u.Host != "" {
+		return dest // external: leave it alone
+	}
+	query := ""
+	if u.RawQuery != "" {
+		query = "?" + u.RawQuery
 	}
 	target, frag := u.Path, u.Fragment
 	if target == "" { // "#anchor" on this page
@@ -71,14 +87,25 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 		ps.Warnf(from.Src, line, "link to %s: outside the root, left as written", dest)
 		return dest
 	}
-	page := r.find(p, strings.HasSuffix(target, "/"))
+	dir := strings.HasSuffix(target, "/")
+	page := r.find(p, dir)
 	if page == nil {
-		// A .md file that is not a page (a draft, excluded, or broken) is
-		// not a file to copy either
-		info, err := os.Stat(filepath.Join(r.Root, filepath.FromSlash(p)))
-		if err == nil && !info.IsDir() && path.Ext(p) != ".md" {
+		full := filepath.Join(r.Root, filepath.FromSlash(p))
+		info, err := os.Stat(full)
+		switch {
+		case err != nil:
+		case info.IsDir():
+			ps.Errorf(from.Src, line, "link to %s: folder has no index.md", dest)
+			return dest
+		case !dir && !strings.EqualFold(path.Ext(p), ".md"):
+			// A .md file that is not a page (a draft, excluded, or broken)
+			// is not a file to copy either
+			if !r.publishable(p, full) {
+				ps.Warnf(from.Src, line, "link to %s: not copied (outside the root or hidden), left as written", dest)
+				return dest
+			}
 			r.Assets[p] = true
-			return relative(from.Out, p) + fragment(frag)
+			return relative(from.Out, p) + query + fragment(frag)
 		}
 		ps.Errorf(from.Src, line, "link to %s: no such page", dest)
 		return dest
@@ -89,7 +116,31 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 	if page != from && !contains(page.Backlinks, from) {
 		page.Backlinks = append(page.Backlinks, from)
 	}
-	return relative(from.Out, page.Out) + fragment(frag)
+	return relative(from.Out, page.Out) + query + fragment(frag)
+}
+
+// publishable reports whether the file at slash path p (on disk at full) may
+// be copied to the site: no hidden path component, and still inside the root
+// once symlinks are resolved.
+func (r *Resolver) publishable(p, full string) bool {
+	for _, part := range strings.Split(p, "/") {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	root, err := filepath.EvalSymlinks(r.Root)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(full)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, real)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 // find returns the page at slash path p: p itself, p.md, or p/index.md. A
