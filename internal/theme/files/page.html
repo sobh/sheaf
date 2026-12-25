@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Page.Title}}{{if ne .Page.Title .Site.Title}} – {{.Site.Title}}{{end}}</title>
+{{with .Page.Description}}<meta name="description" content="{{.}}">
+{{end}}<link rel="stylesheet" href="{{.Root}}colors.css">
+<link rel="stylesheet" href="{{.Root}}style.css">
+</head>
+<body>
+<header>
+<button class="menu-button" popovertarget="site-nav" aria-label="Menu">☰</button>
+<a class="brand" href="{{.Root}}index.html">{{.Site.Title}}</a>
+{{with .Sections}}<nav aria-label="Sections">
+<ul>
+{{range .}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a></li>
+{{end}}</ul>
+</nav>
+{{end}}</header>
+<nav id="site-nav" class="menu" popover aria-label="Pages">
+{{template "tree" .Menu}}
+</nav>
+<main>
+<article>
+{{with .Breadcrumbs}}<nav class="breadcrumbs" aria-label="Breadcrumbs">
+{{range $i, $c := .}}{{if $i}} › {{end}}{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}{{end}}
+</nav>
+{{end}}{{with .TOC}}<details class="toc-narrow">
+<summary>On this page</summary>
+{{template "toc" .}}
+</details>
+{{end}}{{.Content}}
+{{if or .Prev .Next}}<nav class="pager" aria-label="Previous and next">
+{{with .Prev}}<a rel="prev" href="{{.Href}}">← {{.Label}}</a>{{end}}
+{{with .Next}}<a rel="next" href="{{.Href}}">{{.Label}} →</a>{{end}}
+</nav>
+{{end}}</article>
+</main>
+<aside>
+{{with .TOC}}<nav class="toc" aria-label="On this page">
+<p class="aside-title">On this page</p>
+{{template "toc" .}}
+</nav>
+{{end}}{{with .Backlinks}}<nav class="backlinks" aria-label="Linked from">
+<p class="aside-title">Linked from</p>
+<ul>
+{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>
+{{end}}</ul>
+</nav>
+{{end}}</aside>
+</body>
+</html>
+{{define "tree"}}<ul>
+{{range .}}<li>{{if .Children}}<details{{if .Open}} open{{end}}>
+<summary>{{template "item" .}}</summary>
+{{template "tree" .Children}}
+</details>{{else}}{{template "item" .}}{{end}}</li>
+{{end}}</ul>{{end}}
+{{define "item"}}{{if .Href}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{else}}<span>{{.Label}}</span>{{end}}{{end}}
+{{define "toc"}}<ul>
+{{range .}}<li class="toc-{{.Level}}"><a href="#{{.ID}}">{{.Text}}</a></li>
+{{end}}</ul>{{end}}
