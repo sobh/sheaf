@@ -1,9 +1,11 @@
 package theme
 
 import (
+	"html/template"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -47,5 +49,93 @@ func TestAssetsWithoutThemeFolder(t *testing.T) {
 	}
 	if len(disk) != 0 || strings.Join(Names(builtIn), " ") != "colors.css style.css" {
 		t.Errorf("disk=%v builtIn=%v", disk, Names(builtIn))
+	}
+}
+
+func TestPageTemplateParses(t *testing.T) {
+	if _, err := template.ParseFS(Files(), "page.html"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func builtIn(t *testing.T, name string) string {
+	t.Helper()
+	b, err := fs.ReadFile(Files(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+var comment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+
+func TestStyleUsesOnlyTokens(t *testing.T) {
+	css := comment.ReplaceAllString(builtIn(t, "style.css"), "")
+	colors := comment.ReplaceAllString(builtIn(t, "colors.css"), "")
+	literal := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|\b(black|white|red|green|blue|gray|grey|orange|yellow|purple|pink|silver)\b`)
+	if m := literal.FindString(css); m != "" {
+		t.Errorf("style.css has a literal colour: %q", m)
+	}
+	for _, m := range regexp.MustCompile(`var\((--[\w-]+)`).FindAllStringSubmatch(css, -1) {
+		name := m[1]
+		if strings.HasPrefix(name, "--menu") || name == "--aside" || name == "--callout" {
+			continue // layout and per-callout properties set in style.css
+		}
+		if !strings.Contains(colors, name+":") {
+			t.Errorf("style.css uses %s, which colors.css does not define", name)
+		}
+	}
+}
+
+func TestOverlayReportsOtherErrors(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "page.html"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.ReadFile(Site(dir), "page.html"); err == nil {
+		t.Error("a directory named page.html should be an error, not fall back")
+	}
+	if _, err := fs.ReadFile(Site(filepath.Join(dir, "page.html", "x")), "style.css"); err != nil {
+		t.Errorf("missing files should still fall back: %v", err)
+	}
+	file := filepath.Join(dir, "afile")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.ReadFile(Site(file), "style.css"); err == nil {
+		t.Error("a theme path that is a file should be an error")
+	}
+}
+
+func TestAssetsThemeIsFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "theme")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Assets(file); err == nil || !strings.Contains(err.Error(), "not a folder") {
+		t.Errorf("err = %v, want not a folder", err)
+	}
+}
+
+func TestAssetsSymlinkedThemeAndDotfiles(t *testing.T) {
+	real := filepath.Join(t.TempDir(), "real")
+	if err := os.MkdirAll(filepath.Join(real, "img"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"logo.svg", "img/a.png", ".DS_Store", "x.swp.", ".hidden"} {
+		if err := os.WriteFile(filepath.Join(real, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(t.TempDir(), "theme")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	disk, _, err := Assets(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(Names(disk), " "); got != "img/a.png logo.svg x.swp." {
+		t.Errorf("disk = %q", got)
 	}
 }

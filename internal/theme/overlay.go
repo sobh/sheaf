@@ -2,10 +2,12 @@ package theme
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // Site returns the theme a site builds with: the files in dir (the site's
@@ -18,10 +20,10 @@ type overlay struct{ top, base fs.FS }
 
 func (o overlay) Open(name string) (fs.File, error) {
 	f, err := o.top.Open(name)
-	if err == nil {
-		return f, nil
+	if errors.Is(err, fs.ErrNotExist) {
+		return o.base.Open(name)
 	}
-	return o.base.Open(name)
+	return f, err
 }
 
 // Assets lists the theme files copied into the output (everything but
@@ -40,22 +42,31 @@ func Assets(dir string) (map[string]string, map[string][]byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) && p == dir {
-			return filepath.SkipDir
-		}
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel, err := filepath.Rel(dir, p)
+	info, err := os.Stat(dir) // follows a symlinked theme folder
+	if errors.Is(err, fs.ErrNotExist) {
+		return fromDisk, builtIn, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.IsDir() {
+		return nil, nil, fmt.Errorf("theme: %s is not a folder", dir)
+	}
+	err = fs.WalkDir(os.DirFS(dir), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel = filepath.ToSlash(rel)
-		if rel != "page.html" {
-			fromDisk[rel] = p
-			delete(builtIn, rel)
+		if strings.HasPrefix(d.Name(), ".") && p != "." {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
+		if !d.Type().IsRegular() || p == "page.html" {
+			return nil
+		}
+		fromDisk[p] = filepath.Join(dir, filepath.FromSlash(p))
+		delete(builtIn, p)
 		return nil
 	})
 	return fromDisk, builtIn, err
