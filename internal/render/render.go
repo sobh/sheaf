@@ -32,6 +32,7 @@ type Item struct {
 type Data struct {
 	Site        struct{ Title string }
 	Page        *site.Page
+	Home        string // the brand link: the home page, else the first page
 	Root        string // the way back to the root: "", "../", "../../"
 	Sections    []Link
 	Menu        []Item
@@ -63,6 +64,9 @@ func New(theme fs.FS, tree *nav.Tree, title string) (*Renderer, error) {
 func (r *Renderer) Page(p *site.Page, content []byte) ([]byte, error) {
 	d := Data{Page: p, Root: site.Root(p.Out), Content: template.HTML(content)}
 	d.Site.Title = r.title
+	if home := firstPage(r.tree.Root); home != nil {
+		d.Home = href(p, home)
+	}
 	section := r.tree.Section(p)
 	for _, s := range r.tree.Sections {
 		l := link(p, s, s == section)

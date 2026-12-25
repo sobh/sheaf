@@ -279,6 +279,21 @@ func TestSiteWithoutRootIndexBuilds(t *testing.T) {
 	if res.Problems.Errors() != 0 || res.Pages != 2 {
 		t.Fatalf("problems=%v pages=%d", res.Problems.List, res.Pages)
 	}
+	// Without a home page, the title falls back to the folder name and the
+	// brand links to the first page
+	html, err := os.ReadFile(filepath.Join(out, "b.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Base(root)
+	for _, want := range []string{
+		"<title>B – " + name + "</title>",
+		`<a class="brand" href="a.html">` + name + "</a>",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("b.html lacks %s", want)
+		}
+	}
 }
 
 func problems(res *Result) []string {

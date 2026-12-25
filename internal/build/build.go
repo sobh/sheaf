@@ -104,6 +104,9 @@ func Run(opt Options) (*Result, error) {
 	if title == "" && tree.Root.Page != nil {
 		title = tree.Root.Page.Title
 	}
+	if title == "" {
+		title = filepath.Base(root) // no config title and no home page
+	}
 	themeDir := filepath.Join(root, "theme")
 	r, err := render.New(theme.Site(themeDir), tree, title)
 	if err != nil {
