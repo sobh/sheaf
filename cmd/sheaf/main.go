@@ -2,18 +2,24 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/sobh/sheaf/internal/build"
 )
 
 const usage = `Usage:
-  sheaf build [-o DIR] [ROOT]   build the site (default output: ROOT/public)
-  sheaf check [ROOT]            check links and anchors, write nothing
-  sheaf help                    show this help
+  sheaf build [-o, --output DIR] [ROOT]
+                    build the site (default output: ROOT/public)
+  sheaf check [ROOT]
+                    check links and anchors, write nothing
+  sheaf help        show this help
+
+Flags may come before or after ROOT. -h, --help shows this help.
 
 ROOT is the site's folder (default: the current folder).
 `
@@ -40,39 +46,77 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	out := flags.String("o", "", "output folder")
-	if err := flags.Parse(args); err != nil {
-		return 2
+	flags.SetOutput(io.Discard)
+	flags.Usage = func() {}
+	var output string
+	if cmd == "build" {
+		flags.StringVar(&output, "o", "", "output folder")
+		flags.StringVar(&output, "output", "", "output folder")
 	}
-	if flags.NArg() > 1 {
+	var roots []string
+	for {
+		if err := flags.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				fmt.Fprint(stdout, usage)
+				return 0
+			}
+			fmt.Fprintf(stderr, "sheaf: %v\n\n%s", err, usage)
+			return 2
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		roots = append(roots, flags.Arg(0))
+		args = flags.Args()[1:]
+	}
+	if len(roots) > 1 {
 		fmt.Fprintf(stderr, "sheaf: expected at most one ROOT\n\n%s", usage)
 		return 2
 	}
 	root := "."
-	if flags.NArg() == 1 {
-		root = flags.Arg(0)
+	if len(roots) == 1 {
+		root = roots[0]
 	}
-	if *out == "" {
-		*out = root + string(os.PathSeparator) + "public"
+	outDir := output
+	if outDir == "" {
+		outDir = filepath.Join(root, "public")
 	}
-	res, err := build.Run(build.Options{Root: root, Out: *out, Write: cmd == "build"})
+	res, err := build.Run(build.Options{Root: root, Out: outDir, Write: cmd == "build"})
 	if err != nil {
 		fmt.Fprintf(stderr, "sheaf: %v\n", err)
 		return 1
 	}
+	warnings := 0
 	for _, p := range res.Problems.Sorted() {
+		if p.Warning {
+			warnings++
+		}
+		if p.File != "" {
+			p.File = filepath.Join(root, filepath.FromSlash(p.File))
+		}
 		fmt.Fprintln(stderr, p)
 	}
 	failed := res.Problems.FailedFiles()
 	if failed > 0 {
-		fmt.Fprintf(stderr, "%d pages failed, %d built\n", failed, res.Pages-failed)
+		fmt.Fprintf(stderr, "%s failed, %d built\n", plural(failed, "page"), res.Pages-failed)
 		return 1
 	}
 	if cmd == "build" {
-		fmt.Fprintf(stdout, "%d pages built in %s\n", res.Pages, *out)
+		fmt.Fprintf(stdout, "%s built in %s", plural(res.Pages, "page"), outDir)
 	} else {
-		fmt.Fprintf(stdout, "%d pages checked\n", res.Pages)
+		fmt.Fprintf(stdout, "%s checked", plural(res.Pages, "page"))
 	}
+	if warnings > 0 {
+		fmt.Fprintf(stdout, ", %s", plural(warnings, "warning"))
+	}
+	fmt.Fprintln(stdout)
 	return 0
+}
+
+// plural formats n with noun, adding an s unless n is 1.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", noun)
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }

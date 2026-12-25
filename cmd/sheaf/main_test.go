@@ -25,8 +25,8 @@ func TestBuild(t *testing.T) {
 	if code := run([]string{"build", root}, &stdout, &stderr); code != 0 {
 		t.Fatalf("code %d, stderr: %s", code, stderr.String())
 	}
-	if !strings.HasPrefix(stdout.String(), "2 pages built in ") {
-		t.Errorf("stdout = %q", stdout.String())
+	if want := "2 pages built in " + filepath.Join(root, "public") + "\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}
 	if _, err := os.Stat(filepath.Join(root, "public", "a.html")); err != nil {
 		t.Error(err)
@@ -39,7 +39,7 @@ func TestCheckReportsProblems(t *testing.T) {
 	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	want := "index.md:3: link to nope.md: no such page\n1 pages failed, 0 built\n"
+	want := filepath.Join(root, "index.md") + ":3: link to nope.md: no such page\n1 page failed, 0 built\n"
 	if stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
@@ -49,14 +49,113 @@ func TestCheckReportsProblems(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		code int
+	}{
+		{"no args", nil, 2},
+		{"unknown command", []string{"frobnicate"}, 2},
+		{"check -o", []string{"check", "-o", "x"}, 2},
+		{"two roots", []string{"build", "a", "b"}, 2},
+		{"bad flag", []string{"build", "-z"}, 2},
+	}
+	for _, c := range cases {
+		var stdout, stderr bytes.Buffer
+		if code := run(c.args, &stdout, &stderr); code != c.code {
+			t.Errorf("%s: code %d, want %d", c.name, code, c.code)
+		}
+		if !strings.Contains(stderr.String(), "sheaf build") {
+			t.Errorf("%s: stderr lacks usage: %q", c.name, stderr.String())
+		}
+	}
+}
+
+func TestHelp(t *testing.T) {
+	for _, args := range [][]string{
+		{"help"}, {"-h"}, {"--help"},
+		{"build", "-h"}, {"build", "--help"}, {"check", "-h"}, {"check", "--help"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != 0 {
+			t.Errorf("%v: code %d, want 0", args, code)
+		}
+		if stdout.String() != usage {
+			t.Errorf("%v: stdout = %q", args, stdout.String())
+		}
+		if stderr.Len() != 0 {
+			t.Errorf("%v: stderr = %q", args, stderr.String())
+		}
+	}
+	if !strings.Contains(usage, "-o, --output DIR") {
+		t.Error("usage lacks -o, --output DIR")
+	}
+}
+
+func TestBuildFlagOrder(t *testing.T) {
+	for _, order := range []string{"root-first", "flag-first", "long"} {
+		root := site(t, map[string]string{"index.md": "# Home\n"})
+		dir := filepath.Join(t.TempDir(), "o")
+		args := map[string][]string{
+			"root-first": {"build", root, "-o", dir},
+			"flag-first": {"build", "-o", dir, root},
+			"long":       {"build", "--output", dir, root},
+		}[order]
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%s: code %d, stderr: %s", order, code, stderr.String())
+		}
+		if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
+			t.Errorf("%s: %v", order, err)
+		}
+		if want := "1 page built in " + dir + "\n"; stdout.String() != want {
+			t.Errorf("%s: stdout = %q, want %q", order, stdout.String(), want)
+		}
+	}
+}
+
+func TestCheckSummaries(t *testing.T) {
+	root := site(t, map[string]string{"index.md": "# Home\n\n[a](a.md)\n", "a.md": "# A\n"})
 	var stdout, stderr bytes.Buffer
-	if code := run(nil, &stdout, &stderr); code != 2 {
-		t.Errorf("no args: code %d, want 2", code)
+	if code := run([]string{"check", root}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code %d, stderr: %s", code, stderr.String())
 	}
-	if code := run([]string{"frobnicate"}, &stdout, &stderr); code != 2 {
-		t.Errorf("unknown command: code %d, want 2", code)
+	if want := "2 pages checked\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}
-	if code := run([]string{"help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "sheaf build") {
-		t.Errorf("help: code %d, stdout %q", code, stdout.String())
+	root = site(t, map[string]string{"index.md": "# Home\n"})
+	stdout.Reset()
+	run([]string{"check", root}, &stdout, &stderr)
+	if want := "1 page checked\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+}
+
+func TestFailedPlural(t *testing.T) {
+	root := site(t, map[string]string{
+		"index.md": "# Home\n\n[a](nope.md)\n",
+		"a.md":     "# A\n\n[b](nope.md)\n",
+	})
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
+		t.Fatalf("code %d, want 1", code)
+	}
+	if !strings.HasSuffix(stderr.String(), "2 pages failed, 0 built\n") {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+}
+
+func TestWarningsOnly(t *testing.T) {
+	root := site(t, map[string]string{"index.md": "# Home\n\n[x](../../outside.md)\n"})
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"build", root}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code %d, stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), filepath.Join(root, "index.md")+":3: warning: ") {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+	want := "1 page built in " + filepath.Join(root, "public") + ", 1 warning\n"
+	if stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}
 }
