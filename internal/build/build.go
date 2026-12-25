@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/sobh/sheaf/internal/config"
@@ -37,6 +39,9 @@ type Result struct {
 // Run builds the site. An error means the build could not run at all;
 // problems in the content are in the result.
 func Run(opt Options) (*Result, error) {
+	if opt.Out == "" {
+		return nil, errors.New("no output folder given")
+	}
 	root, err := filepath.Abs(opt.Root)
 	if err != nil {
 		return nil, err
@@ -87,6 +92,10 @@ func Run(opt Options) (*Result, error) {
 	files := map[string]output.File{}
 	source := map[string]string{} // output path → what made it, for clashes
 	add := func(f output.File, from string) {
+		if f.Path == output.Marker {
+			ps.Errorf(from, 0, "%s is reserved for sheaf's own marker", f.Path)
+			return
+		}
 		if prev, ok := source[f.Path]; ok {
 			ps.Errorf(from, 0, "%s is also made by %s", f.Path, prev)
 			return
@@ -107,17 +116,17 @@ func Run(opt Options) (*Result, error) {
 		}
 		add(output.File{Path: p.Out, Data: html}, p.Src)
 	}
-	for _, a := range theme.Names(resolver.Assets) {
+	for _, a := range slices.Sorted(maps.Keys(resolver.Assets)) {
 		add(output.File{Path: a, From: filepath.Join(root, filepath.FromSlash(a))}, a)
 	}
 	fromDisk, builtIn, err := theme.Assets(themeDir)
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range theme.Names(builtIn) {
+	for _, name := range slices.Sorted(maps.Keys(builtIn)) {
 		add(output.File{Path: name, Data: builtIn[name]}, "built-in theme "+name)
 	}
-	for _, name := range theme.Names(fromDisk) {
+	for _, name := range slices.Sorted(maps.Keys(fromDisk)) {
 		add(output.File{Path: name, From: fromDisk[name]}, "theme/"+name)
 	}
 	if err := addStatic(filepath.Join(root, "static"), add); err != nil {
@@ -128,7 +137,7 @@ func Run(opt Options) (*Result, error) {
 		return res, nil
 	}
 	list := make([]output.File, 0, len(files))
-	for _, name := range theme.Names(files) {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		list = append(list, files[name])
 	}
 	return res, output.Write(out, list)

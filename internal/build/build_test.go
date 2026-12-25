@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,9 @@ func TestGolden(t *testing.T) {
 	}
 	golden := filepath.Join("testdata", "golden")
 	if *update {
+		if res.Problems.Errors() > 0 || t.Failed() {
+			t.Fatal("refusing to rewrite the golden files: the build reported problems")
+		}
 		if err := os.RemoveAll(golden); err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +43,7 @@ func TestGolden(t *testing.T) {
 		if g, ok := got[name]; !ok {
 			t.Errorf("missing %s", name)
 		} else if !bytes.Equal(g, data) {
-			t.Errorf("%s differs from golden; run go test -update to see and accept", name)
+			t.Errorf("%s differs at line %d:\n got: %q\nwant: %q (run go test -update to accept)", append([]any{name}, firstDiff(g, data)...)...)
 		}
 	}
 	for name := range got {
@@ -47,6 +51,26 @@ func TestGolden(t *testing.T) {
 			t.Errorf("unexpected %s", name)
 		}
 	}
+}
+
+// firstDiff returns the 1-based number of the first line where a and b
+// differ, and that line in each.
+func firstDiff(a, b []byte) []any {
+	la := strings.Split(string(a), "\n")
+	lb := strings.Split(string(b), "\n")
+	for i := 0; i < max(len(la), len(lb)); i++ {
+		var x, y string
+		if i < len(la) {
+			x = la[i]
+		}
+		if i < len(lb) {
+			y = lb[i]
+		}
+		if i >= len(la) || i >= len(lb) || x != y {
+			return []any{i + 1, x, y}
+		}
+	}
+	return []any{0, "", ""}
 }
 
 func tree(t *testing.T, dir string) map[string][]byte {
@@ -77,11 +101,18 @@ func TestBrokenSiteReportsEveryProblemAndWritesNothing(t *testing.T) {
 	for _, p := range res.Problems.Sorted() {
 		got = append(got, p.String())
 	}
-	if len(got) != 3 ||
-		got[0] != "index.md:3: link to missing.md: no such page" ||
-		got[1] != "index.md:5: link to other.md#nope: no such page" ||
-		!strings.HasPrefix(got[2], "other.md:2: front matter: ") {
-		t.Errorf("problems:\n%s", strings.Join(got, "\n"))
+	if len(got) != 3 {
+		t.Fatalf("problems:\n%s", strings.Join(got, "\n"))
+	}
+	if !strings.HasPrefix(got[2], "other.md:2: front matter: ") {
+		t.Errorf("third problem = %q", got[2])
+	}
+	want := []string{
+		"index.md:3: link to missing.md: no such page",
+		"index.md:5: link to other.md#nope: no such page",
+	}
+	if !slices.Equal(got[:2], want) {
+		t.Errorf("problems:\n got: %q\nwant: %q", got[:2], want)
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Error("a failed build must not write output")
@@ -106,5 +137,143 @@ func TestRefusesForeignOutput(t *testing.T) {
 	}
 	if _, err := Run(Options{Root: "testdata/site", Out: out, Write: true}); err == nil {
 		t.Error("want a refusal for a folder sheaf did not make")
+	}
+}
+
+// writeSite writes files (slash path → content) under a fresh temp folder.
+func writeSite(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, data := range files {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestOutputClashes(t *testing.T) {
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{
+			name: "page and static file",
+			files: map[string]string{
+				"index.md":      "# Home\n",
+				"a.md":          "# A\n",
+				"static/a.html": "x",
+			},
+			want: []string{"static/a.html: a.html is also made by a.md"},
+		},
+		{
+			name: "linked asset and static file",
+			files: map[string]string{
+				"index.md":       "# Home\n\n![pic](img.png)\n",
+				"img.png":        "png",
+				"static/img.png": "other",
+			},
+			want: []string{"static/img.png: img.png is also made by img.png"},
+		},
+		{
+			name: "reserved marker name",
+			files: map[string]string{
+				"index.md":            "# Home\n",
+				"static/.sheaf-build": "x",
+			},
+			want: []string{"static/.sheaf-build: .sheaf-build is reserved for sheaf's own marker"},
+		},
+		{
+			name: "site theme file replaces the built-in one",
+			files: map[string]string{
+				"index.md":        "# Home\n",
+				"theme/style.css": "body{}",
+			},
+			want: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := writeSite(t, tt.files)
+			out := filepath.Join(t.TempDir(), "public")
+			res, err := Run(Options{Root: root, Out: out, Write: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, p := range res.Problems.Sorted() {
+				got = append(got, p.String())
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("problems:\n got: %q\nwant: %q", got, tt.want)
+			}
+			if tt.want == nil {
+				data, err := os.ReadFile(filepath.Join(out, "style.css"))
+				if err != nil || string(data) != "body{}" {
+					t.Errorf("style.css = %q, %v; want the site's", data, err)
+				}
+			}
+		})
+	}
+}
+
+func TestEmptyOutputIsRejected(t *testing.T) {
+	for _, write := range []bool{false, true} {
+		if _, err := Run(Options{Root: "testdata/site", Write: write}); err == nil {
+			t.Errorf("write=%v: want an error for an empty output path", write)
+		}
+	}
+}
+
+func TestOutputInsideRootIsNotLoadedAndRebuilds(t *testing.T) {
+	root := writeSite(t, map[string]string{"index.md": "# Home\n", "a.md": "# A\n"})
+	out := filepath.Join(root, "public")
+	for i := 1; i <= 2; i++ {
+		res, err := Run(Options{Root: root, Out: out, Write: true})
+		if err != nil {
+			t.Fatalf("build %d: %v", i, err)
+		}
+		if res.Problems.Errors() != 0 || res.Pages != 2 {
+			t.Fatalf("build %d: problems=%v pages=%d", i, res.Problems.List, res.Pages)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(out, "a.html")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestSiteThemePageOverride(t *testing.T) {
+	root := writeSite(t, map[string]string{
+		"index.md":        "# Home\n",
+		"theme/page.html": "<!doctype html>CUSTOM {{.Content}}",
+	})
+	out := filepath.Join(t.TempDir(), "public")
+	res, err := Run(Options{Root: root, Out: out, Write: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Problems.Errors() != 0 {
+		t.Fatalf("problems: %v", res.Problems.List)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil || !strings.Contains(string(data), "CUSTOM") {
+		t.Errorf("index.html = %q, %v; want the site's page.html used", data, err)
+	}
+}
+
+func TestSiteWithoutRootIndexBuilds(t *testing.T) {
+	root := writeSite(t, map[string]string{"a.md": "# A\n", "b.md": "# B\n"})
+	out := filepath.Join(t.TempDir(), "public")
+	res, err := Run(Options{Root: root, Out: out, Write: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Problems.Errors() != 0 || res.Pages != 2 {
+		t.Fatalf("problems=%v pages=%d", res.Problems.List, res.Pages)
 	}
 }
