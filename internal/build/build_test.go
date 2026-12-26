@@ -426,3 +426,77 @@ func TestBrokenStaticSymlinkIsAProblem(t *testing.T) {
 		t.Errorf("problems = %q", got)
 	}
 }
+
+func TestTagsAZAndSitemap(t *testing.T) {
+	root := writeSite(t, map[string]string{
+		"sheaf.toml":     "url = \"https://x.org/\"\nsections = [\"docs\", \"nope\"]\n",
+		"index.md":       "# Home\n",
+		"docs/index.md":  "---\ntags: [Docs]\n---\n# Docs\n",
+		"docs/a.md":      "---\ntags: [Open BSD]\n---\n# Alpha\n\n## Setup\n",
+		"docs/deep/b.md": "# Beta\n",
+	})
+	out := filepath.Join(t.TempDir(), "public")
+	res, err := Run(Options{Root: root, Out: out, Write: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problems(res); len(got) != 1 || got[0] != `sheaf.toml: warning: sections: no top-level folder "nope"` {
+		t.Errorf("problems = %v", got)
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	// docs/deep/b.md inherits "docs" from docs/index.md
+	if b := read("docs/deep/b.html"); !strings.Contains(b, `<a href="../../tags/docs.html" rel="tag">docs</a>`) {
+		t.Error("b.html lacks its inherited tag")
+	}
+	if docs := read("tags/docs.html"); !strings.Contains(docs, `<a href="../docs/deep/b.html">Beta</a>`) {
+		t.Errorf("tags/docs.html:\n%s", docs)
+	}
+	if idx := read("tags/index.html"); !strings.Contains(idx, `<a href="open-bsd.html">open-bsd</a> (1)`) {
+		t.Errorf("tags/index.html:\n%s", idx)
+	}
+	if az := read("a-z.html"); !strings.Contains(az, `<a href="docs/a.html#setup">Setup</a>`) {
+		t.Errorf("a-z.html:\n%s", az)
+	}
+	sm := read("sitemap.xml")
+	for _, want := range []string{"<loc>https://x.org/</loc>", "<loc>https://x.org/docs/</loc>", "<loc>https://x.org/a-z.html</loc>", "<loc>https://x.org/tags/docs.html</loc>"} {
+		if !strings.Contains(sm, want) {
+			t.Errorf("sitemap lacks %s", want)
+		}
+	}
+	if !strings.Contains(read("robots.txt"), "Sitemap: https://x.org/sitemap.xml") {
+		t.Error("robots.txt lacks the sitemap")
+	}
+}
+
+func TestNoURLNoSitemap(t *testing.T) {
+	root := writeSite(t, map[string]string{"index.md": "# Home\n"})
+	out := filepath.Join(t.TempDir(), "public")
+	if _, err := Run(Options{Root: root, Out: out, Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"sitemap.xml", "robots.txt", "tags/index.html"} {
+		if _, err := os.Stat(filepath.Join(out, name)); !os.IsNotExist(err) {
+			t.Errorf("%s written without a url or tags", name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(out, "a-z.html")); err != nil {
+		t.Error("the A–Z page is always written")
+	}
+}
+
+func TestPageClashesWithGeneratedPage(t *testing.T) {
+	root := writeSite(t, map[string]string{"index.md": "# Home\n", "a-z.md": "# Mine\n"})
+	res, err := Run(Options{Root: root, Out: filepath.Join(t.TempDir(), "public")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problems(res); len(got) != 1 || got[0] != "a-z.md: a-z.html is also made by sheaf's A–Z page" {
+		t.Errorf("problems = %v", got)
+	}
+}

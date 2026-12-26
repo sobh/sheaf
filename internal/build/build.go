@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/sobh/sheaf/internal/config"
+	"github.com/sobh/sheaf/internal/generate"
 	"github.com/sobh/sheaf/internal/links"
 	"github.com/sobh/sheaf/internal/load"
 	"github.com/sobh/sheaf/internal/markdown"
@@ -21,6 +22,8 @@ import (
 	"github.com/sobh/sheaf/internal/output"
 	"github.com/sobh/sheaf/internal/render"
 	"github.com/sobh/sheaf/internal/site"
+	"github.com/sobh/sheaf/internal/sitemap"
+	"github.com/sobh/sheaf/internal/tags"
 	"github.com/sobh/sheaf/internal/theme"
 )
 
@@ -98,7 +101,14 @@ func Run(opt Options) (*Result, error) {
 	for _, p := range pages {
 		resolver.Page(p, ps)
 	}
+	tags.Assign(pages)
+	tagIndex := tags.Index(pages)
 	tree := nav.Build(pages, cfg.Sections)
+	for _, name := range cfg.Sections {
+		if !hasSection(tree, name) {
+			ps.Warnf(config.File, 0, "sections: no top-level folder %q", name)
+		}
+	}
 
 	title := cfg.Title
 	if title == "" && tree.Root.Page != nil {
@@ -108,7 +118,7 @@ func Run(opt Options) (*Result, error) {
 		title = filepath.Base(root) // no config title and no home page
 	}
 	themeDir := filepath.Join(root, "theme")
-	r, err := render.New(theme.Site(themeDir), tree, render.Site{Title: title})
+	r, err := render.New(theme.Site(themeDir), tree, render.Site{Title: title, URL: cfg.URL, Tags: len(tagIndex) > 0})
 	if err != nil {
 		return nil, fmt.Errorf("theme: %w", err)
 	}
@@ -116,23 +126,24 @@ func Run(opt Options) (*Result, error) {
 	failed := map[string]bool{}
 	files := map[string]output.File{}
 	type origin struct {
-		path    string // the site's own path to the source; "" for the built-in theme
-		builtIn bool
+		path    string // the site's own path to the source; "" when built in
+		builtIn string // what sheaf made it as, e.g. "the built-in theme"
 	}
 	source := map[string]origin{} // output path → what made it, for clashes
-	// add records f, made from the site's file at path (or built in). A
-	// clash is filed under the site's path, never under a label.
-	add := func(f output.File, path string, builtIn bool) {
+	// add records f, made from the site's file at path, or by sheaf itself
+	// when builtIn names what. A clash is filed under the site's path,
+	// never under a label.
+	add := func(f output.File, path, builtIn string) {
 		if f.Path == output.Marker {
 			ps.Errorf(path, 0, "%s is reserved for sheaf's own marker", f.Path)
 			return
 		}
 		if prev, ok := source[f.Path]; ok {
 			switch {
-			case builtIn:
-				ps.Errorf(prev.path, 0, "%s is also made by the built-in theme", f.Path)
-			case prev.builtIn:
-				ps.Errorf(path, 0, "%s is also made by the built-in theme", f.Path)
+			case builtIn != "":
+				ps.Errorf(prev.path, 0, "%s is also made by %s", f.Path, builtIn)
+			case prev.builtIn != "":
+				ps.Errorf(path, 0, "%s is also made by %s", f.Path, prev.builtIn)
 			default:
 				ps.Errorf(path, 0, "%s is also made by %s", f.Path, prev.path)
 			}
@@ -158,20 +169,38 @@ func Run(opt Options) (*Result, error) {
 			ps.Errorf(p.Src, 0, "template: %v", err)
 			continue
 		}
-		add(output.File{Path: p.Out, Data: html}, p.Src, false)
+		add(output.File{Path: p.Out, Data: html}, p.Src, "")
+	}
+	outs := make([]string, 0, len(pages))
+	for _, p := range pages {
+		outs = append(outs, p.Out)
+	}
+	generated := append([]generate.Page{generate.AZ(pages)}, generate.Tags(tagIndex)...)
+	for _, g := range generated {
+		html, err := r.Page(g.Page, g.Content)
+		if err != nil {
+			return nil, fmt.Errorf("template: %s: %w", g.Page.Out, err)
+		}
+		add(output.File{Path: g.Page.Out, Data: html}, "", "sheaf's "+g.Page.Title+" page")
+		outs = append(outs, g.Page.Out)
+	}
+	if cfg.URL != "" {
+		slices.Sort(outs)
+		add(output.File{Path: "sitemap.xml", Data: sitemap.Sitemap(cfg.URL, outs)}, "", "sheaf's sitemap")
+		add(output.File{Path: "robots.txt", Data: sitemap.Robots(cfg.URL)}, "", "sheaf's robots.txt")
 	}
 	for _, a := range slices.Sorted(maps.Keys(resolver.Assets)) {
-		add(output.File{Path: a, From: filepath.Join(root, filepath.FromSlash(a))}, a, false)
+		add(output.File{Path: a, From: filepath.Join(root, filepath.FromSlash(a))}, a, "")
 	}
 	fromDisk, builtIn, err := theme.Assets(themeDir)
 	if err != nil {
 		return nil, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(builtIn)) {
-		add(output.File{Path: name, Data: builtIn[name]}, "", true)
+		add(output.File{Path: name, Data: builtIn[name]}, "", "the built-in theme")
 	}
 	for _, name := range slices.Sorted(maps.Keys(fromDisk)) {
-		add(output.File{Path: name, From: fromDisk[name]}, "theme/"+name, false)
+		add(output.File{Path: name, From: fromDisk[name]}, "theme/"+name, "")
 	}
 	if err := addStatic(filepath.Join(root, "static"), add); err != nil {
 		return nil, err
@@ -192,6 +221,16 @@ func Run(opt Options) (*Result, error) {
 		list = append(list, files[name])
 	}
 	return res, output.Write(out, list)
+}
+
+// hasSection reports whether the tree has the top-level folder name.
+func hasSection(tree *nav.Tree, name string) bool {
+	for _, s := range tree.Sections {
+		if s.Dir == strings.Trim(name, "/") {
+			return true
+		}
+	}
+	return false
 }
 
 // readable checks that from, followed through symlinks, is a regular file
@@ -216,7 +255,7 @@ func readable(from string) error {
 
 // addStatic adds every file under dir, as it is, at the same path. A
 // symlinked folder is walked into, its files added under the link's name.
-func addStatic(dir string, add func(output.File, string, bool)) error {
+func addStatic(dir string, add func(output.File, string, string)) error {
 	err := walkStatic(dir, "", nil, add)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -224,7 +263,7 @@ func addStatic(dir string, add func(output.File, string, bool)) error {
 	return err
 }
 
-func walkStatic(dir, prefix string, chain []string, add func(output.File, string, bool)) error {
+func walkStatic(dir, prefix string, chain []string, add func(output.File, string, string)) error {
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return err
@@ -252,7 +291,7 @@ func walkStatic(dir, prefix string, chain []string, add func(output.File, string
 			}
 			continue
 		}
-		add(output.File{Path: rel, From: p}, "static/"+rel, false)
+		add(output.File{Path: rel, From: p}, "static/"+rel, "")
 	}
 	return nil
 }
