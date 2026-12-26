@@ -7,16 +7,35 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/sobh/sheaf/internal/site"
 )
 
-// Normalize turns a tag as written into its canonical form: trimmed,
-// lower-cased, with each run of spaces as one "-" and "/" as "-" (a tag
-// names one page under tags/): "Open BSD" gives "open-bsd".
+// maxName is the most runes a normalised tag may have.
+const maxName = 100
+
+// Normalize turns a tag as written into its canonical form, safe as a file
+// name under tags/: lower-cased, every rune but a letter, digit, "+" or "_"
+// becomes "-", runs of "-" collapse, and leading or trailing "-" and "."
+// go. It is at most 100 runes; "" means the tag is dropped. "Open BSD"
+// gives "open-bsd".
 func Normalize(tag string) string {
-	tag = strings.ReplaceAll(strings.ToLower(tag), "/", " ")
-	return strings.Join(strings.Fields(tag), "-")
+	var b strings.Builder
+	for _, r := range strings.ToLower(tag) {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '+' && r != '_' {
+			r = '-'
+		}
+		if r == '-' && strings.HasSuffix(b.String(), "-") {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	name := strings.Trim(b.String(), "-.")
+	if rs := []rune(name); len(rs) > maxName {
+		name = strings.Trim(string(rs[:maxName]), "-.")
+	}
+	return name
 }
 
 // Assign sets each page's Tags: its own tags and those of every index.md
@@ -84,5 +103,6 @@ func Index(pages []*site.Page) []Tag {
 // Out is the output path of a tag's page.
 func Out(tag string) string { return "tags/" + tag + ".html" }
 
-// IndexOut is the output path of the page listing every tag.
-const IndexOut = "tags/index.html"
+// IndexOut is the output path of the page listing every tag. It lives at
+// the root so that a tag named "index" cannot overwrite it.
+const IndexOut = "tags.html"

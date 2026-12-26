@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -440,7 +441,7 @@ func TestTagsAZAndSitemap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := problems(res); len(got) != 1 || got[0] != `sheaf.toml: warning: sections: no top-level folder "nope"` {
+	if got := problems(res); len(got) != 1 || got[0] != `sheaf.toml: warning: sections entry "nope" names no top-level folder with pages` {
 		t.Errorf("problems = %v", got)
 	}
 	read := func(name string) string {
@@ -457,8 +458,8 @@ func TestTagsAZAndSitemap(t *testing.T) {
 	if docs := read("tags/docs.html"); !strings.Contains(docs, `<a href="../docs/deep/b.html">Beta</a>`) {
 		t.Errorf("tags/docs.html:\n%s", docs)
 	}
-	if idx := read("tags/index.html"); !strings.Contains(idx, `<a href="open-bsd.html">open-bsd</a> (1)`) {
-		t.Errorf("tags/index.html:\n%s", idx)
+	if idx := read("tags.html"); !strings.Contains(idx, `<a href="tags/open-bsd.html">open-bsd</a> (1)`) {
+		t.Errorf("tags.html:\n%s", idx)
 	}
 	if az := read("a-z.html"); !strings.Contains(az, `<a href="docs/a.html#setup">Setup</a>`) {
 		t.Errorf("a-z.html:\n%s", az)
@@ -480,7 +481,7 @@ func TestNoURLNoSitemap(t *testing.T) {
 	if _, err := Run(Options{Root: root, Out: out, Write: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"sitemap.xml", "robots.txt", "tags/index.html"} {
+	for _, name := range []string{"sitemap.xml", "robots.txt", "tags.html"} {
 		if _, err := os.Stat(filepath.Join(out, name)); !os.IsNotExist(err) {
 			t.Errorf("%s written without a url or tags", name)
 		}
@@ -498,5 +499,134 @@ func TestPageClashesWithGeneratedPage(t *testing.T) {
 	}
 	if got := problems(res); len(got) != 1 || got[0] != "a-z.md: a-z.html is also made by sheaf's A–Z page" {
 		t.Errorf("problems = %v", got)
+	}
+}
+
+func buildSite(t *testing.T, files map[string]string, write bool) (*Result, string, error) {
+	t.Helper()
+	root := writeSite(t, files)
+	out := filepath.Join(t.TempDir(), "public")
+	res, err := Run(Options{Root: root, Out: out, Write: write})
+	return res, out, err
+}
+
+func TestTagNamedIndexKeepsTheTagIndex(t *testing.T) {
+	res, out, err := buildSite(t, map[string]string{
+		"index.md": "---\ntags: [index]\n---\n# Home\n",
+		"a.md":     "---\ntags: [Linux]\n---\n# Alpha\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problems(res); len(got) != 0 {
+		t.Fatalf("problems = %v", got)
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	idx := read("tags.html")
+	for _, want := range []string{"<h1>Tags</h1>", `<a href="tags/index.html">index</a> (2)`, `<a href="tags/linux.html">linux</a> (1)`} {
+		if !strings.Contains(idx, want) {
+			t.Errorf("tags.html lacks %s in\n%s", want, idx)
+		}
+	}
+	if page := read("tags/index.html"); !strings.Contains(page, "<h1>Tagged index</h1>") || !strings.Contains(page, `<a href="../index.html">Home</a>`) {
+		t.Errorf("tags/index.html:\n%s", page)
+	}
+}
+
+func TestBadURLIsAnError(t *testing.T) {
+	for _, c := range []struct{ url, want string }{
+		{"example.org", `sheaf.toml: url "example.org": must start with http:// or https://`},
+		{"ftp://example.org/", `sheaf.toml: url "ftp://example.org/": must start with http:// or https://`},
+		{"https:///x", `sheaf.toml: url "https:///x": has no host`},
+		{"https://example.org/?a=1", `sheaf.toml: url "https://example.org/?a=1": must not have a query`},
+		{"https://example.org/#top", `sheaf.toml: url "https://example.org/#top": must not have a fragment`},
+		{"https://exa mple.org/", `sheaf.toml: url "https://exa mple.org/": not a valid URL`},
+	} {
+		_, _, err := buildSite(t, map[string]string{
+			"sheaf.toml": "url = " + strconv.Quote(c.url) + "\n",
+			"index.md":   "# Home\n",
+		}, false)
+		if err == nil || err.Error() != c.want {
+			t.Errorf("url %q: err = %v, want %q", c.url, err, c.want)
+		}
+	}
+	for _, ok := range []string{"https://example.org/", "http://localhost:8080/docs"} {
+		if _, _, err := buildSite(t, map[string]string{"sheaf.toml": "url = \"" + ok + "\"\n", "index.md": "# Home\n"}, false); err != nil {
+			t.Errorf("url %q: %v", ok, err)
+		}
+	}
+}
+
+func TestTemplateErrorOnGeneratedPageIsAProblem(t *testing.T) {
+	res, _, err := buildSite(t, map[string]string{
+		"index.md":        "# Home\n",
+		"theme/page.html": `{{if not .Page.Src}}{{.Page.NoSuchField}}{{end}}OK {{.Content}}`,
+	}, false)
+	if err != nil {
+		t.Fatalf("a template error on a generated page aborted: %v", err)
+	}
+	got := problems(res)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "theme/page.html: template: a-z.html: ") {
+		t.Errorf("problems = %q", got)
+	}
+}
+
+func TestSitemapListsWrittenPagesHomeFirst(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"sheaf.toml": "url = \"https://x.org/\"\n",
+		"index.md":   "# Home\n",
+		"b.md":       "# B\n",
+		"a.md":       "# A\n",
+		"a-z.md":     "# Clash\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "sitemap.xml")); err == nil {
+		t.Fatal("a build with errors wrote output")
+	}
+	// the clash is an error, so check the list through a clean site
+	_, out, err = buildSite(t, map[string]string{
+		"sheaf.toml": "url = \"https://x.org/\"\n",
+		"index.md":   "# Home\n",
+		"b.md":       "# B\n",
+		"a.md":       "# A\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "sitemap.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var locs []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "<url>") {
+			locs = append(locs, strings.TrimSuffix(strings.TrimPrefix(l, "<url><loc>"), "</loc></url>"))
+		}
+	}
+	want := "https://x.org/ https://x.org/a-z.html https://x.org/a.html https://x.org/b.html"
+	if strings.Join(locs, " ") != want {
+		t.Errorf("sitemap = %v", locs)
+	}
+}
+
+func TestSitemapSkipsPageLostToClash(t *testing.T) {
+	res, _, err := buildSite(t, map[string]string{
+		"sheaf.toml": "url = \"https://x.org/\"\n",
+		"index.md":   "# Home\n",
+		"a-z.md":     "# Clash\n",
+	}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problems(res); len(got) != 1 {
+		t.Fatalf("problems = %v", got)
 	}
 }

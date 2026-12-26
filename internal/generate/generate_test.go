@@ -60,13 +60,45 @@ func TestTags(t *testing.T) {
 	arch.Meta.Tags, void.Meta.Tags = []string{"linux", "os"}, []string{"os"}
 	tags.Assign([]*site.Page{arch, void})
 	got := Tags(tags.Index([]*site.Page{arch, void}))
-	if len(got) != 3 || got[0].Page.Out != "tags/index.html" || got[1].Page.Out != "tags/linux.html" || got[2].Page.Out != "tags/os.html" {
+	if len(got) != 3 || got[0].Page.Out != "tags.html" || got[1].Page.Out != "tags/linux.html" || got[2].Page.Out != "tags/os.html" {
 		t.Fatalf("pages = %+v", got)
 	}
-	if idx := string(got[0].Content); !strings.Contains(idx, `<li><a href="os.html">os</a> (2)</li>`) {
+	if got[0].Label != "tag index" || got[2].Label != `tag page for "os"` {
+		t.Errorf("labels %q, %q", got[0].Label, got[2].Label)
+	}
+	if idx := string(got[0].Content); !strings.Contains(idx, `<li><a href="tags/os.html">os</a> (2)</li>`) {
 		t.Errorf("index:\n%s", idx)
 	}
 	if os := string(got[2].Content); !strings.Contains(os, `<li><a href="../os/arch.html">Arch</a> — Install &lt;notes&gt;</li>`) {
 		t.Errorf("os page:\n%s", os)
+	}
+}
+
+func TestAZIDsAreUnique(t *testing.T) {
+	g := AZ([]*site.Page{pg("a.md", "İstanbul"), pg("b.md", "ısı"), pg("c.md", "iron"), pg("d.md", "Ice")})
+	seen := map[string]bool{}
+	html := string(g.Content)
+	if len(g.Page.Headings) < 2 {
+		t.Fatalf("headings = %+v", g.Page.Headings)
+	}
+	for _, h := range g.Page.Headings {
+		if seen[h.ID] {
+			t.Errorf("duplicate ID %q", h.ID)
+		}
+		seen[h.ID] = true
+		if n := strings.Count(html, `<h2 id="`+h.ID+`">`+h.Text+`</h2>`); n != 1 {
+			t.Errorf("group %q with ID %q appears %d times in\n%s", h.Text, h.ID, n, html)
+		}
+	}
+	if g.Label != "A–Z page" {
+		t.Errorf("label = %q", g.Label)
+	}
+}
+
+func TestUniqueID(t *testing.T) {
+	used := map[string]bool{}
+	got := []string{uniqueID("x", used), uniqueID("x", used), uniqueID("x", used)}
+	if strings.Join(got, ",") != "x,x-2,x-3" {
+		t.Errorf("got %v", got)
 	}
 }

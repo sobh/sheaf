@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>https://example.org/notes/a-z.html</loc></url>
 <url><loc>https://example.org/notes/</loc></url>
+<url><loc>https://example.org/notes/a-z.html</loc></url>
 <url><loc>https://example.org/notes/interests.html</loc></url>
 <url><loc>https://example.org/notes/software/</loc></url>
 <url><loc>https://example.org/notes/software/os/arch.html</loc></url>
 <url><loc>https://example.org/notes/software/os/</loc></url>
 <url><loc>https://example.org/notes/software/os/void.html</loc></url>
-<url><loc>https://example.org/notes/tags/</loc></url>
+<url><loc>https://example.org/notes/tags.html</loc></url>
 <url><loc>https://example.org/notes/tags/linux.html</loc></url>
 <url><loc>https://example.org/notes/tags/os.html</loc></url>
 <url><loc>https://example.org/notes/tags/software.html</loc></url>

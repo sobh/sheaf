@@ -162,7 +162,7 @@ func TestSiteLinksTagsAndCanonical(t *testing.T) {
 		`<meta property="og:title" content="Arch">`,
 		`<meta property="og:site_name" content="Notes">`,
 		`<a href="../../a-z.html">A–Z</a>`,
-		`<a href="../../tags/index.html">Tags</a>`,
+		`<a href="../../tags.html">Tags</a>`,
 		`<li><a href="../../tags/open-bsd.html" rel="tag">open-bsd</a></li>`,
 	} {
 		if !strings.Contains(html, want) {

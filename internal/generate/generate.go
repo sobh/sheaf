@@ -24,6 +24,7 @@ const AZOut = "a-z.html"
 type Page struct {
 	Page    *site.Page
 	Content []byte
+	Label   string // what the page is, after "sheaf's": "A–Z page"
 }
 
 type entry struct {
@@ -52,10 +53,10 @@ func AZ(pages []*site.Page) Page {
 	p := &site.Page{Out: AZOut, Title: "A–Z", Description: "Every page and heading, A–Z."}
 	byLetter := map[string]*group{}
 	for _, q := range pages {
-		letter, id := initial(q.Label())
+		letter := initial(q.Label())
 		g := byLetter[letter]
 		if g == nil {
-			g = &group{Letter: letter, ID: id}
+			g = &group{Letter: letter}
 			byLetter[letter] = g
 		}
 		e := entry{Label: q.Label(), Href: site.Rel(AZOut, q.Out)}
@@ -86,19 +87,41 @@ func AZ(pages []*site.Page) Page {
 		}
 		return cmp.Compare(a.Letter, b.Letter)
 	})
+	used := map[string]bool{}
+	for i := range groups {
+		groups[i].ID = uniqueID(groupID(groups[i].Letter), used)
+	}
 	for _, g := range groups {
 		p.Headings = append(p.Headings, site.Heading{Level: 2, ID: g.ID, Text: g.Letter})
 	}
-	return Page{Page: p, Content: execute(azTmpl, groups)}
+	return Page{Page: p, Content: execute(azTmpl, groups), Label: "A–Z page"}
 }
 
 // initial is a label's group: its first letter, upper case, or "#".
-func initial(label string) (letter, id string) {
+func initial(label string) string {
 	r, _ := utf8.DecodeRuneInString(label)
 	if !unicode.IsLetter(r) {
-		return "#", "other"
+		return "#"
 	}
-	return string(unicode.ToUpper(r)), "letter-" + strings.ToLower(string(r))
+	return string(unicode.ToUpper(r))
+}
+
+// groupID is the element ID of a group, from its letter.
+func groupID(letter string) string {
+	if letter == "#" {
+		return "other"
+	}
+	return "letter-" + strings.ToLower(letter)
+}
+
+// uniqueID returns id, or id-2, id-3, ... if used, and marks it used.
+func uniqueID(id string, used map[string]bool) string {
+	got := id
+	for n := 2; used[got]; n++ {
+		got = id + "-" + strconv.Itoa(n)
+	}
+	used[got] = true
+	return got
 }
 
 type tagLink struct {
@@ -135,7 +158,7 @@ func Tags(idx []tags.Tag) []Page {
 	}
 	index := &site.Page{Out: tags.IndexOut, Title: "Tags", Description: "Every tag, with its pages."}
 	var links []tagLink
-	out := []Page{{Page: index}}
+	out := []Page{{Page: index, Label: "tag index"}}
 	for _, t := range idx {
 		links = append(links, tagLink{Name: t.Name, Href: site.Rel(tags.IndexOut, tags.Out(t.Name)), Count: len(t.Pages)})
 		p := &site.Page{
@@ -147,7 +170,7 @@ func Tags(idx []tags.Tag) []Page {
 		for _, q := range t.Pages {
 			data.Pages = append(data.Pages, tagEntry{Label: q.Label(), Href: site.Rel(p.Out, q.Out), Description: q.Description})
 		}
-		out = append(out, Page{Page: p, Content: execute(tagTmpl, data)})
+		out = append(out, Page{Page: p, Content: execute(tagTmpl, data), Label: "tag page for " + strconv.Quote(t.Name)})
 	}
 	out[0].Content = execute(tagIndexTmpl, links)
 	return out

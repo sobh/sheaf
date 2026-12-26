@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,6 +76,9 @@ func Run(opt Options) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", config.File, err)
 	}
+	if err := checkURL(cfg.URL); err != nil {
+		return nil, fmt.Errorf("%s: url %q: %w", config.File, cfg.URL, err)
+	}
 	res := &Result{}
 	ps := &res.Problems
 
@@ -106,7 +110,7 @@ func Run(opt Options) (*Result, error) {
 	tree := nav.Build(pages, cfg.Sections)
 	for _, name := range cfg.Sections {
 		if !hasSection(tree, name) {
-			ps.Warnf(config.File, 0, "sections: no top-level folder %q", name)
+			ps.Warnf(config.File, 0, "sections entry %q names no top-level folder with pages", name)
 		}
 	}
 
@@ -133,10 +137,10 @@ func Run(opt Options) (*Result, error) {
 	// add records f, made from the site's file at path, or by sheaf itself
 	// when builtIn names what. A clash is filed under the site's path,
 	// never under a label.
-	add := func(f output.File, path, builtIn string) {
+	add := func(f output.File, path, builtIn string) bool {
 		if f.Path == output.Marker {
 			ps.Errorf(path, 0, "%s is reserved for sheaf's own marker", f.Path)
-			return
+			return false
 		}
 		if prev, ok := source[f.Path]; ok {
 			switch {
@@ -147,17 +151,19 @@ func Run(opt Options) (*Result, error) {
 			default:
 				ps.Errorf(path, 0, "%s is also made by %s", f.Path, prev.path)
 			}
-			return
+			return false
 		}
 		if f.From != "" {
 			if err := readable(f.From); err != nil {
 				ps.Errorf(path, 0, "cannot copy: %v", err)
-				return
+				return false
 			}
 		}
 		source[f.Path] = origin{path, builtIn}
 		files[f.Path] = f
+		return true
 	}
+	var outs []string // the pages written, for the sitemap
 	for _, p := range pages {
 		content, err := markdown.Render(md, p)
 		if err != nil {
@@ -169,23 +175,32 @@ func Run(opt Options) (*Result, error) {
 			ps.Errorf(p.Src, 0, "template: %v", err)
 			continue
 		}
-		add(output.File{Path: p.Out, Data: html}, p.Src, "")
-	}
-	outs := make([]string, 0, len(pages))
-	for _, p := range pages {
-		outs = append(outs, p.Out)
+		if add(output.File{Path: p.Out, Data: html}, p.Src, "") {
+			outs = append(outs, p.Out)
+		}
 	}
 	generated := append([]generate.Page{generate.AZ(pages)}, generate.Tags(tagIndex)...)
 	for _, g := range generated {
 		html, err := r.Page(g.Page, g.Content)
 		if err != nil {
-			return nil, fmt.Errorf("template: %s: %w", g.Page.Out, err)
+			ps.Errorf("theme/page.html", 0, "template: %s: %v", g.Page.Out, err)
+			continue
 		}
-		add(output.File{Path: g.Page.Out, Data: html}, "", "sheaf's "+g.Page.Title+" page")
-		outs = append(outs, g.Page.Out)
+		if add(output.File{Path: g.Page.Out, Data: html}, "", "sheaf's "+g.Label) {
+			outs = append(outs, g.Page.Out)
+		}
 	}
 	if cfg.URL != "" {
-		slices.Sort(outs)
+		// the home page first, then the rest in order
+		slices.SortFunc(outs, func(a, b string) int {
+			if (a == "index.html") != (b == "index.html") {
+				if a == "index.html" {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(a, b)
+		})
 		add(output.File{Path: "sitemap.xml", Data: sitemap.Sitemap(cfg.URL, outs)}, "", "sheaf's sitemap")
 		add(output.File{Path: "robots.txt", Data: sitemap.Robots(cfg.URL)}, "", "sheaf's robots.txt")
 	}
@@ -202,7 +217,7 @@ func Run(opt Options) (*Result, error) {
 	for _, name := range slices.Sorted(maps.Keys(fromDisk)) {
 		add(output.File{Path: name, From: fromDisk[name]}, "theme/"+name, "")
 	}
-	if err := addStatic(filepath.Join(root, "static"), add); err != nil {
+	if err := addStatic(filepath.Join(root, "static"), func(f output.File, p, b string) { add(f, p, b) }); err != nil {
 		return nil, err
 	}
 
@@ -221,6 +236,28 @@ func Run(opt Options) (*Result, error) {
 		list = append(list, files[name])
 	}
 	return res, output.Write(out, list)
+}
+
+// checkURL checks the site's address: an http or https URL with a host,
+// and no query or fragment. "" is allowed: no sitemap is made.
+func checkURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil:
+		return errors.New("not a valid URL")
+	case u.Scheme != "http" && u.Scheme != "https":
+		return errors.New("must start with http:// or https://")
+	case u.Host == "" || u.Hostname() == "":
+		return errors.New("has no host")
+	case u.RawQuery != "" || u.ForceQuery:
+		return errors.New("must not have a query")
+	case u.Fragment != "" || strings.Contains(raw, "#"):
+		return errors.New("must not have a fragment")
+	}
+	return nil
 }
 
 // hasSection reports whether the tree has the top-level folder name.

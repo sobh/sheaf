@@ -15,6 +15,13 @@ func TestNormalize(t *testing.T) {
 		{"a \t b", "a-b"},
 		{"", ""},
 		{"C/C++", "c-c++"},
+		{"..", ""},
+		{"a?b", "a-b"},
+		{"c#", "c"},
+		{"x:y\\z", "x-y-z"},
+		{"-.a.-", "a"},
+		{"a__b", "a__b"},
+		{strings.Repeat("é", 300), strings.Repeat("é", 100)},
 	} {
 		if got := Normalize(c.in); got != c.want {
 			t.Errorf("Normalize(%q) = %q, want %q", c.in, got, c.want)
@@ -61,7 +68,7 @@ func TestIndex(t *testing.T) {
 }
 
 func TestOut(t *testing.T) {
-	if Out("open-bsd") != "tags/open-bsd.html" || IndexOut != "tags/index.html" {
+	if Out("open-bsd") != "tags/open-bsd.html" || IndexOut != "tags.html" {
 		t.Error("tag output paths")
 	}
 }
