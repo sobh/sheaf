@@ -239,3 +239,22 @@ func TestPagesFoundCountsFailedButNotDrafts(t *testing.T) {
 		t.Errorf("pages=%d found=%d failed=%d, want 1, 2, 1", len(pages), found, ps.FailedFiles())
 	}
 }
+
+func TestSingleStringTag(t *testing.T) {
+	var ps site.Problems
+	for _, c := range []struct{ front, want string }{
+		{"tags: linux", "linux"},
+		{"tags: [linux, os]", "linux,os"},
+		{"tags:\n  - a\n  - b", "a,b"},
+		{"tags:", ""},
+		{"tags: \"Open BSD\"", "Open BSD"},
+	} {
+		p, ok := Parse("a.md", []byte("---\n"+c.front+"\n---\n# A\n"), &ps)
+		if !ok || strings.Join(p.Meta.Tags, ",") != c.want {
+			t.Errorf("%q: ok=%v tags=%q, want %q", c.front, ok, p.Meta.Tags, c.want)
+		}
+	}
+	if _, ok := Parse("a.md", []byte("---\ntags: {a: b}\n---\n"), &ps); ok {
+		t.Error("a map for tags was accepted")
+	}
+}

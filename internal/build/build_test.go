@@ -574,7 +574,7 @@ func TestTemplateErrorOnGeneratedPageIsAProblem(t *testing.T) {
 		t.Fatalf("a template error on a generated page aborted: %v", err)
 	}
 	got := problems(res)
-	if len(got) != 1 || !strings.HasPrefix(got[0], "theme/page.html: template: a-z.html: ") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "theme/page.html: a-z.html: template: ") {
 		t.Errorf("problems = %q", got)
 	}
 }

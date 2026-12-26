@@ -3,6 +3,7 @@ package render
 import (
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/sobh/sheaf/internal/nav"
 	"github.com/sobh/sheaf/internal/site"
@@ -180,5 +181,52 @@ func TestNoTagsNoURL(t *testing.T) {
 	}
 	if !strings.Contains(html, `<a href="../../a-z.html">A–Z</a>`) {
 		t.Error("the A–Z link is always there")
+	}
+}
+
+func TestGeneratedAndCurrentSiteLinks(t *testing.T) {
+	ps := pages()
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes", Tags: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	render := func(p *site.Page) string {
+		t.Helper()
+		html, err := r.Page(p, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(html)
+	}
+	az := render(&site.Page{Out: site.AZOut, Title: "A–Z"})
+	if !strings.Contains(az, `<a href="a-z.html" aria-current="page">A–Z</a>`) || strings.Contains(az, `tags.html" aria-current`) {
+		t.Errorf("A–Z page:\n%s", az)
+	}
+	tg := render(&site.Page{Out: site.TagIndexOut, Title: "Tags"})
+	if !strings.Contains(tg, `<a href="tags.html" aria-current="page">Tags</a>`) || strings.Contains(tg, `a-z.html" aria-current`) {
+		t.Errorf("tag index:\n%s", tg)
+	}
+	other := render(ps[3])
+	if strings.Contains(other, `A–Z</a>`) && strings.Contains(other, `a-z.html" aria-current`) || strings.Contains(other, `Tags</a>`) && strings.Contains(other, `tags.html" aria-current`) {
+		t.Errorf("an ordinary page marks a site link current")
+	}
+}
+
+func TestGeneratedFlag(t *testing.T) {
+	r, err := New(fstest.MapFS{"page.html": {Data: []byte(`{{if .Generated}}generated{{else}}source {{.Page.Src}}{{end}}`)}}, nav.Build(pages(), nil), Site{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		p    *site.Page
+		want string
+	}{
+		{&site.Page{Out: "a-z.html"}, "generated"},
+		{pages()[3], "source software/os/arch.md"},
+	} {
+		got, err := r.Page(c.p, nil)
+		if err != nil || string(got) != c.want {
+			t.Errorf("got %q, %v; want %q", got, err, c.want)
+		}
 	}
 }

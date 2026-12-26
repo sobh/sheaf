@@ -84,3 +84,19 @@ func TestNameTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestCompareLabels(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"alpha", "Beta", -1},
+		{"Beta", "alpha", 1},
+		{"ARCH", "arch", 0},
+		{"Zed", "école", -1}, // by code point: accented initials follow Z
+	} {
+		if got := CompareLabels(c.a, c.b); got != c.want {
+			t.Errorf("CompareLabels(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+}

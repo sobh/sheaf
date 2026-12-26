@@ -17,9 +17,6 @@ import (
 	"github.com/sobh/sheaf/internal/tags"
 )
 
-// AZOut is the output path of the A–Z page.
-const AZOut = "a-z.html"
-
 // Page is a generated page and its content.
 type Page struct {
 	Page    *site.Page
@@ -50,7 +47,7 @@ var azTmpl = template.Must(template.New("az").Parse(`<h1>A–Z</h1>
 // AZ lists every page A–Z by label, grouped by first letter, each with its
 // second-level headings, so a reader can find anything with Ctrl+F.
 func AZ(pages []*site.Page) Page {
-	p := &site.Page{Out: AZOut, Title: "A–Z", Description: "Every page and heading, A–Z."}
+	p := &site.Page{Out: site.AZOut, Title: "A–Z", Description: "Every page and heading, A–Z."}
 	byLetter := map[string]*group{}
 	for _, q := range pages {
 		letter := initial(q.Label())
@@ -59,7 +56,7 @@ func AZ(pages []*site.Page) Page {
 			g = &group{Letter: letter}
 			byLetter[letter] = g
 		}
-		e := entry{Label: q.Label(), Href: site.Rel(AZOut, q.Out)}
+		e := entry{Label: q.Label(), Href: site.Rel(site.AZOut, q.Out)}
 		for _, h := range q.Headings {
 			if h.Level == 2 {
 				e.Headings = append(e.Headings, entry{Label: h.Text, Href: e.Href + "#" + h.ID})
@@ -70,7 +67,7 @@ func AZ(pages []*site.Page) Page {
 	var groups []group
 	for _, g := range byLetter {
 		slices.SortFunc(g.Entries, func(a, b entry) int {
-			if c := cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); c != 0 {
+			if c := site.CompareLabels(a.Label, b.Label); c != 0 {
 				return c
 			}
 			return cmp.Compare(a.Href, b.Href)
@@ -156,11 +153,11 @@ func Tags(idx []tags.Tag) []Page {
 	if len(idx) == 0 {
 		return nil
 	}
-	index := &site.Page{Out: tags.IndexOut, Title: "Tags", Description: "Every tag, with its pages."}
+	index := &site.Page{Out: site.TagIndexOut, Title: "Tags", Description: "Every tag, with its pages."}
 	var links []tagLink
 	out := []Page{{Page: index, Label: "tag index"}}
 	for _, t := range idx {
-		links = append(links, tagLink{Name: t.Name, Href: site.Rel(tags.IndexOut, tags.Out(t.Name)), Count: len(t.Pages)})
+		links = append(links, tagLink{Name: t.Name, Href: site.Rel(site.TagIndexOut, tags.Out(t.Name)), Count: len(t.Pages)})
 		p := &site.Page{
 			Out:         tags.Out(t.Name),
 			Title:       "Tagged " + t.Name,

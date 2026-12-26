@@ -8,9 +8,7 @@ import (
 	"html/template"
 	"io/fs"
 	"slices"
-	"strings"
 
-	"github.com/sobh/sheaf/internal/generate"
 	"github.com/sobh/sheaf/internal/nav"
 	"github.com/sobh/sheaf/internal/site"
 	"github.com/sobh/sheaf/internal/sitemap"
@@ -46,6 +44,9 @@ type Data struct {
 	TagIndex    string // link to the tag index; "" without tags
 	Tags        []Link // the page's tags
 	Page        *site.Page
+	Generated   bool   // generated pages have no Src, Body or Meta
+	AZCurrent   bool   // the page is the A–Z page
+	TagsCurrent bool   // the page is the tag index
 	Home        string // the brand link: the home page, else the first page
 	Root        string // the way back to the root: "", "../", "../../"
 	Sections    []Link
@@ -76,14 +77,21 @@ func New(theme fs.FS, tree *nav.Tree, s Site) (*Renderer, error) {
 // Page renders p. content is inserted unescaped, so it must be HTML produced
 // by the site's own Markdown renderer, never untrusted markup.
 func (r *Renderer) Page(p *site.Page, content []byte) ([]byte, error) {
-	d := Data{Page: p, Root: site.Root(p.Out), Content: template.HTML(content)}
+	d := Data{
+		Page:        p,
+		Generated:   p.Src == "",
+		AZCurrent:   p.Out == site.AZOut,
+		TagsCurrent: p.Out == site.TagIndexOut,
+		Root:        site.Root(p.Out),
+		Content:     template.HTML(content),
+	}
 	d.Site = r.site
 	if r.site.URL != "" {
 		d.Canonical = sitemap.URL(r.site.URL, p.Out)
 	}
-	d.AZ = site.Rel(p.Out, generate.AZOut)
+	d.AZ = site.Rel(p.Out, site.AZOut)
 	if r.site.Tags {
-		d.TagIndex = site.Rel(p.Out, tags.IndexOut)
+		d.TagIndex = site.Rel(p.Out, site.TagIndexOut)
 	}
 	for _, t := range p.Tags {
 		d.Tags = append(d.Tags, Link{Label: t, Href: site.Rel(p.Out, tags.Out(t))})
@@ -121,7 +129,7 @@ func (r *Renderer) Page(p *site.Page, content []byte) ([]byte, error) {
 		d.Backlinks = append(d.Backlinks, Link{Label: b.Label(), Href: href(p, b)})
 	}
 	slices.SortFunc(d.Backlinks, func(a, b Link) int {
-		if c := cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); c != 0 {
+		if c := site.CompareLabels(a.Label, b.Label); c != 0 {
 			return c
 		}
 		return cmp.Compare(a.Href, b.Href)

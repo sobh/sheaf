@@ -17,8 +17,8 @@ const maxName = 100
 
 // Normalize turns a tag as written into its canonical form, safe as a file
 // name under tags/: lower-cased, every rune but a letter, digit, "+" or "_"
-// becomes "-", runs of "-" collapse, and leading or trailing "-" and "."
-// go. It is at most 100 runes; "" means the tag is dropped. "Open BSD"
+// becomes "-" (so "." too), runs of "-" collapse, and leading or trailing
+// "-" go. It is at most 100 runes; "" means the tag is dropped. "Open BSD"
 // gives "open-bsd".
 func Normalize(tag string) string {
 	var b strings.Builder
@@ -31,21 +31,27 @@ func Normalize(tag string) string {
 		}
 		b.WriteRune(r)
 	}
-	name := strings.Trim(b.String(), "-.")
+	name := strings.Trim(b.String(), "-")
 	if rs := []rune(name); len(rs) > maxName {
-		name = strings.Trim(string(rs[:maxName]), "-.")
+		name = strings.Trim(string(rs[:maxName]), "-")
 	}
 	return name
 }
 
 // Assign sets each page's Tags: its own tags and those of every index.md
 // in the folders above it (and in its own folder), normalised, without
-// duplicates, sorted.
-func Assign(pages []*site.Page) {
+// duplicates, sorted. A page's own tag that is empty once normalised is
+// dropped with a warning at the page.
+func Assign(pages []*site.Page, ps *site.Problems) {
 	byDir := map[string][]string{} // folder → its index.md's own tags
 	for _, p := range pages {
 		if path.Base(p.Src) == "index.md" {
 			byDir[path.Dir(p.Src)] = p.Meta.Tags
+		}
+		for _, t := range p.Meta.Tags {
+			if Normalize(t) == "" {
+				ps.Warnf(p.Src, 0, "tag %q is empty once normalised; dropped", t)
+			}
 		}
 	}
 	for _, p := range pages {
@@ -89,7 +95,7 @@ func Index(pages []*site.Page) []Tag {
 	var out []Tag
 	for name, list := range by {
 		slices.SortFunc(list, func(a, b *site.Page) int {
-			if c := cmp.Compare(strings.ToLower(a.Label()), strings.ToLower(b.Label())); c != 0 {
+			if c := site.CompareLabels(a.Label(), b.Label()); c != 0 {
 				return c
 			}
 			return cmp.Compare(a.Src, b.Src)
@@ -102,7 +108,3 @@ func Index(pages []*site.Page) []Tag {
 
 // Out is the output path of a tag's page.
 func Out(tag string) string { return "tags/" + tag + ".html" }
-
-// IndexOut is the output path of the page listing every tag. It lives at
-// the root so that a tag named "index" cannot overwrite it.
-const IndexOut = "tags.html"

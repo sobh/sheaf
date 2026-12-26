@@ -1,6 +1,7 @@
 package tags
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,7 +40,7 @@ func TestAssignInherits(t *testing.T) {
 	os := page("software/os/index.md", "OS")
 	arch := page("software/os/arch.md", "Arch", "Linux", "software")
 	lone := page("trading/x.md", "X")
-	Assign([]*site.Page{root, sw, os, arch, lone})
+	Assign([]*site.Page{root, sw, os, arch, lone}, &site.Problems{})
 	cases := map[*site.Page]string{
 		root: "notes",
 		sw:   "notes software",
@@ -57,7 +58,7 @@ func TestAssignInherits(t *testing.T) {
 func TestIndex(t *testing.T) {
 	b := page("b.md", "beta", "x")
 	a := page("a.md", "Alpha", "x", "y")
-	Assign([]*site.Page{b, a})
+	Assign([]*site.Page{b, a}, &site.Problems{})
 	idx := Index([]*site.Page{b, a})
 	if len(idx) != 2 || idx[0].Name != "x" || idx[1].Name != "y" {
 		t.Fatalf("index = %+v", idx)
@@ -68,7 +69,36 @@ func TestIndex(t *testing.T) {
 }
 
 func TestOut(t *testing.T) {
-	if Out("open-bsd") != "tags/open-bsd.html" || IndexOut != "tags.html" {
+	if Out("open-bsd") != "tags/open-bsd.html" || site.TagIndexOut != "tags.html" {
 		t.Error("tag output paths")
+	}
+}
+
+func TestAssignWarnsOnEmptyTag(t *testing.T) {
+	root := page("index.md", "Home", "..")
+	a := page("a.md", "A", "ok", "??")
+	var ps site.Problems
+	Assign([]*site.Page{root, a}, &ps)
+	if got := strings.Join(a.Tags, " "); got != "ok" {
+		t.Errorf("tags = %q", got)
+	}
+	var got []string
+	for _, p := range ps.List {
+		got = append(got, p.String())
+	}
+	want := `a.md: warning: tag "??" is empty once normalised; dropped|index.md: warning: tag ".." is empty once normalised; dropped`
+	if strings.Join(sorted(got), "|") != want {
+		t.Errorf("problems = %q", got)
+	}
+}
+
+func sorted(s []string) []string {
+	slices.Sort(s)
+	return s
+}
+
+func TestNormalizeDropsDots(t *testing.T) {
+	if got := Normalize("v1.2."); got != "v1-2" {
+		t.Errorf("Normalize = %q", got)
 	}
 }

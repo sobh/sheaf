@@ -3,6 +3,7 @@
 package site
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
 	"path"
@@ -12,16 +13,46 @@ import (
 	"unicode/utf8"
 
 	"github.com/yuin/goldmark/ast"
+	"gopkg.in/yaml.v3"
+)
+
+// Output paths of the pages sheaf makes itself, kept together. A tag's own
+// page is tags.Out(name).
+const (
+	AZOut       = "a-z.html"  // the A–Z page
+	TagIndexOut = "tags.html" // the page listing every tag; at the root so a tag named "index" cannot overwrite it
 )
 
 // Meta is a page's optional front matter.
 type Meta struct {
-	Title       string   `yaml:"title"`
-	Nav         string   `yaml:"nav"`
-	Order       *int     `yaml:"order"`
-	Description string   `yaml:"description"`
-	Draft       bool     `yaml:"draft"`
-	Tags        []string `yaml:"tags"`
+	Title       string `yaml:"title"`
+	Nav         string `yaml:"nav"`
+	Order       *int   `yaml:"order"`
+	Description string `yaml:"description"`
+	Draft       bool   `yaml:"draft"`
+	Tags        Tags   `yaml:"tags"`
+}
+
+// Tags is a page's tags as written in front matter: a list, or a single
+// string for one tag ("tags: linux" is "tags: [linux]").
+type Tags []string
+
+// UnmarshalYAML accepts a list or one string.
+func (t *Tags) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode && n.Tag != "!!null" {
+		var s string
+		if err := n.Decode(&s); err != nil {
+			return err
+		}
+		*t = Tags{s}
+		return nil
+	}
+	var list []string
+	if err := n.Decode(&list); err != nil {
+		return err
+	}
+	*t = list
+	return nil
 }
 
 // Heading is one heading of a page, for its contents list and anchors.
@@ -44,6 +75,12 @@ type Page struct {
 	Headings    []Heading
 	Backlinks   []*Page
 	Tags        []string // own and inherited, normalised and sorted
+}
+
+// CompareLabels orders two labels for every A–Z list: lower-cased, by code
+// point, so "Zed" comes before "école". Callers add their own tie-break.
+func CompareLabels(a, b string) int {
+	return cmp.Compare(strings.ToLower(a), strings.ToLower(b))
 }
 
 // Label is the page's name in navigation: nav, else its title.

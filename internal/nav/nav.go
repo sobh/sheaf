@@ -149,9 +149,8 @@ func sortTree(n *Node) {
 		case (oa == nil) != (ob == nil):
 			return oa != nil
 		}
-		la, lb := strings.ToLower(a.Label()), strings.ToLower(b.Label())
-		if la != lb {
-			return la < lb
+		if c := site.CompareLabels(a.Label(), b.Label()); c != 0 {
+			return c < 0
 		}
 		if (a.Dir != "") != (b.Dir != "") {
 			return a.Dir != ""

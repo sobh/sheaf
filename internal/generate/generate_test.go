@@ -45,7 +45,7 @@ func TestAZ(t *testing.T) {
 	for _, h := range g.Page.Headings {
 		toc = append(toc, h.Text)
 	}
-	if strings.Join(toc, "") != "AV#" || g.Page.Out != AZOut {
+	if strings.Join(toc, "") != "AV#" || g.Page.Out != site.AZOut {
 		t.Errorf("headings %v out %s", toc, g.Page.Out)
 	}
 }
@@ -58,7 +58,7 @@ func TestTags(t *testing.T) {
 	arch.Description = "Install <notes>"
 	void := pg("os/void.md", "Void")
 	arch.Meta.Tags, void.Meta.Tags = []string{"linux", "os"}, []string{"os"}
-	tags.Assign([]*site.Page{arch, void})
+	tags.Assign([]*site.Page{arch, void}, &site.Problems{})
 	got := Tags(tags.Index([]*site.Page{arch, void}))
 	if len(got) != 3 || got[0].Page.Out != "tags.html" || got[1].Page.Out != "tags/linux.html" || got[2].Page.Out != "tags/os.html" {
 		t.Fatalf("pages = %+v", got)

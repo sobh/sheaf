@@ -106,7 +106,7 @@ func Run(opt Options) (*Result, error) {
 	for _, p := range pages {
 		resolver.Page(p, ps)
 	}
-	tags.Assign(pages)
+	tags.Assign(pages, ps)
 	tagIndex := tags.Index(pages)
 	tree := nav.Build(pages, cfg.Sections)
 	for _, name := range cfg.Sections {
@@ -184,7 +184,7 @@ func Run(opt Options) (*Result, error) {
 	for _, g := range generated {
 		html, err := r.Page(g.Page, g.Content)
 		if err != nil {
-			ps.Errorf("theme/page.html", 0, "template: %s: %v", g.Page.Out, err)
+			ps.Errorf("theme/page.html", 0, "%s: %v", g.Page.Out, err)
 			continue
 		}
 		if add(output.File{Path: g.Page.Out, Data: html}, "", "sheaf's "+g.Label) {
