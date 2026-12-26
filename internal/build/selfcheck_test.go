@@ -16,8 +16,30 @@ import (
 // internal link and anchor resolves, ids are unique, the only script is
 // sheaf.js, and the menu is a popover.
 func TestSelfCheck(t *testing.T) {
+	selfCheck(t, "testdata/site")
+}
+
+// TestSelfCheckSubpath runs the same check over a small site published
+// under a URL subpath, with tags, where absolute links would break.
+func TestSelfCheckSubpath(t *testing.T) {
+	root := writeSite(t, map[string]string{
+		"sheaf.toml":     "url = \"https://example.com/notes/\"\n[mermaid]\ncommand = \"\"\n",
+		"index.md":       "# Home\n\n[Docs](docs/) [A](docs/a.md#alpha)\n",
+		"docs/index.md":  "---\ntags: [one, two]\n---\n# Docs\n\n[Home](../index.md)\n",
+		"docs/a.md":      "---\ntags: one\n---\n# A\n\n## Alpha\n\n[up](../index.md) [self](#alpha)\n",
+		"docs/deep/b.md": "# B\n\n[A](../a.md)\n",
+	})
+	selfCheck(t, root)
+}
+
+// selfCheck builds the site at root and checks every page it wrote. Output
+// links are always relative (never "/x" or a full URL to the site itself),
+// so the same output works at any host root or subpath; links with a scheme
+// or host are external and skipped.
+func selfCheck(t *testing.T, root string) {
+	t.Helper()
 	out := filepath.Join(t.TempDir(), "public")
-	res, err := Run(Options{Root: "testdata/site", Out: out, Write: true})
+	res, err := Run(Options{Root: root, Out: out, Write: true})
 	if err != nil || res.Problems.Errors() != 0 {
 		t.Fatalf("err=%v problems=%v", err, res.Problems.List)
 	}
@@ -57,11 +79,23 @@ func TestSelfCheck(t *testing.T) {
 			if n.Data == "script" && path.Base(attr(n, "src")) != "sheaf.js" {
 				t.Errorf("%s: a script other than sheaf.js: %q", page, attr(n, "src"))
 			}
+			var links []string
 			for _, key := range []string{"href", "src"} {
-				v := attr(n, key)
+				links = append(links, attr(n, key))
+			}
+			for c := range strings.SplitSeq(attr(n, "srcset"), ",") {
+				if f := strings.Fields(c); len(f) > 0 {
+					links = append(links, f[0]) // "url 2x": the URL only
+				}
+			}
+			for _, v := range links {
 				u, err := url.Parse(v)
 				if v == "" || err != nil || u.Scheme != "" || u.Host != "" {
 					continue // external, or not a link
+				}
+				if strings.HasPrefix(u.Path, "/") {
+					t.Errorf("%s: absolute link %q; output links must be relative", page, v)
+					continue
 				}
 				target := page
 				if u.Path != "" {
@@ -82,8 +116,17 @@ func TestSelfCheck(t *testing.T) {
 		if strings.HasPrefix(r.target, "pagefind/") {
 			continue // made by Pagefind after the build
 		}
-		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(r.target))); err != nil {
+		file := filepath.Join(out, filepath.FromSlash(r.target))
+		info, err := os.Stat(file)
+		if err != nil {
 			t.Errorf("%s: link to missing %s", r.from, r.target)
+			continue
+		}
+		if info.IsDir() {
+			// A folder link only works if the server shows its index.html.
+			if _, err := os.Stat(filepath.Join(file, "index.html")); err != nil {
+				t.Errorf("%s: link to folder %s without index.html", r.from, r.target)
+			}
 			continue
 		}
 		if r.frag != "" && !ids[r.target][r.frag] {
