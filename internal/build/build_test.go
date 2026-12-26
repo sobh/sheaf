@@ -16,18 +16,30 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the golden files")
 
-// TestGolden builds testdata/site and compares every output file with
-// testdata/golden. Run `go test ./internal/build -update` to accept changes.
+// TestGolden builds each fixture site and compares every output file with
+// its golden folder. Run `go test ./internal/build -update` to accept
+// changes.
 func TestGolden(t *testing.T) {
+	for _, c := range []struct{ site, golden string }{
+		{"site", "golden"},
+		{"docs", "golden-docs"},
+		{"single", "golden-single"},
+	} {
+		t.Run(c.site, func(t *testing.T) {
+			checkGolden(t, filepath.Join("testdata", c.site), filepath.Join("testdata", c.golden))
+		})
+	}
+}
+
+func checkGolden(t *testing.T, site, golden string) {
 	out := filepath.Join(t.TempDir(), "public")
-	res, err := Run(Options{Root: "testdata/site", Out: out, Write: true})
+	res, err := Run(Options{Root: site, Out: out, Write: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range res.Problems.Sorted() {
 		t.Errorf("problem: %s", p)
 	}
-	golden := filepath.Join("testdata", "golden")
 	if *update {
 		if res.Problems.Errors() > 0 || t.Failed() {
 			t.Fatal("refusing to rewrite the golden files: the build reported problems")

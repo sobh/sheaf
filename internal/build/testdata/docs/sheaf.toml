@@ -1,0 +1,5 @@
+title = "Docs"
+sections = ["guide", "getting-started"]
+
+[mermaid]
+command = ""

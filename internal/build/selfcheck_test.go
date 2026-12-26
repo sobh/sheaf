@@ -20,25 +20,43 @@ func TestSelfCheck(t *testing.T) {
 }
 
 // TestSelfCheckSubpath runs the same check over a small site published
-// under a URL subpath, with tags, where absolute links would break.
+// under a URL subpath, with tags, Pagefind search and two diagrams on one
+// page, where absolute links and shared SVG ids would break.
 func TestSelfCheckSubpath(t *testing.T) {
+	// A fake mmdc: it makes an SVG whose ids start with the -I prefix.
+	mmdc := filepath.Join(t.TempDir(), "mmdc")
+	script := "#!/bin/sh\n[ \"$1\" = --version ] && { echo 1; exit 0; }\n" +
+		"while [ $# -gt 0 ]; do\n" +
+		"  case $1 in -o) out=$2;; -I) id=$2;; esac\n" +
+		"  shift\ndone\n" +
+		"printf '<svg id=\"%s\"><g id=\"%s-x\"/></svg>' \"$id\" \"$id\" >\"$out\"\n"
+	if err := os.WriteFile(mmdc, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	root := writeSite(t, map[string]string{
-		"sheaf.toml":     "url = \"https://example.com/notes/\"\n[mermaid]\ncommand = \"\"\n",
+		"sheaf.toml":     "url = \"https://example.com/notes/\"\nsearch = \"pagefind\"\n[mermaid]\ncommand = \"" + mmdc + "\"\n",
 		"index.md":       "# Home\n\n[Docs](docs/) [A](docs/a.md#alpha)\n",
 		"docs/index.md":  "---\ntags: [one, two]\n---\n# Docs\n\n[Home](../index.md)\n",
 		"docs/a.md":      "---\ntags: one\n---\n# A\n\n## Alpha\n\n[up](../index.md) [self](#alpha)\n",
-		"docs/deep/b.md": "# B\n\n[A](../a.md)\n",
+		"docs/deep/b.md": "# B\n\n[A](../a.md)\n\n```mermaid\ngraph TD; a-->b\n```\n\n```mermaid\ngraph TD; c-->d\n```\n",
 	})
-	selfCheck(t, root)
+	out := selfCheck(t, root)
+	b, err := os.ReadFile(filepath.Join(out, "docs", "deep", "b.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(b), "<svg id=\"d"); n != 2 {
+		t.Errorf("b.html has %d diagrams with their own ids, want 2:\n%s", n, b)
+	}
 }
 
 // selfCheck builds the site at root and checks every page it wrote. Output
 // links are always relative (never "/x" or a full URL to the site itself),
 // so the same output works at any host root or subpath; links with a scheme
 // or host are external and skipped.
-func selfCheck(t *testing.T, root string) {
+func selfCheck(t *testing.T, root string) (out string) {
 	t.Helper()
-	out := filepath.Join(t.TempDir(), "public")
+	out = filepath.Join(t.TempDir(), "public")
 	res, err := Run(Options{Root: root, Out: out, Write: true})
 	if err != nil || res.Problems.Errors() != 0 {
 		t.Fatalf("err=%v problems=%v", err, res.Problems.List)
@@ -136,6 +154,7 @@ func selfCheck(t *testing.T, root string) {
 	if len(refs) == 0 {
 		t.Fatal("no links checked")
 	}
+	return out
 }
 
 func attr(n *html.Node, key string) string {
