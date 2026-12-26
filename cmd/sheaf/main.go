@@ -8,8 +8,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sobh/sheaf/internal/build"
+	"github.com/sobh/sheaf/internal/theme"
 )
 
 const usage = `Usage:
@@ -17,6 +19,8 @@ const usage = `Usage:
                     build the site (default output: ROOT/public)
   sheaf check [ROOT]
                     check links and anchors, write nothing
+  sheaf theme [ROOT]
+                    copy the built-in theme into ROOT/theme to customise it
   sheaf help        show this help
 
 Flags may come before or after ROOT. -h, --help shows this help.
@@ -40,7 +44,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
-	case "build", "check":
+	case "build", "check", "theme":
 	default:
 		fmt.Fprintf(stderr, "sheaf: unknown command %q\n\n%s", cmd, usage)
 		return 2
@@ -76,6 +80,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	root := "."
 	if len(roots) == 1 {
 		root = roots[0]
+	}
+	if cmd == "theme" {
+		dir := filepath.Join(root, "theme")
+		names, err := theme.Export(dir)
+		if err != nil {
+			fmt.Fprintf(stderr, "sheaf: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "copied %s to %s: %s\n", plural(len(names), "file"), dir, strings.Join(names, ", "))
+		return 0
 	}
 	outDir := output
 	if outDir == "" {

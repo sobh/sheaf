@@ -267,3 +267,35 @@ func TestScriptIsOptional(t *testing.T) {
 		t.Error("the sidebar must resize without the script")
 	}
 }
+
+func TestExport(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "theme")
+	names, err := Export(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(names, " ") != "colors.css highlight.css page.html sheaf.js style.css" {
+		t.Errorf("names = %v", names)
+	}
+	for _, n := range names {
+		got, err := os.ReadFile(filepath.Join(dir, n))
+		if err != nil || string(got) != builtIn(t, n) {
+			t.Errorf("%s not copied as is: %v", n, err)
+		}
+	}
+}
+
+func TestExportNeverOverwrites(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "colors.css"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Export(dir); err == nil || !strings.Contains(err.Error(), "colors.css") {
+		t.Fatalf("err = %v, want one naming colors.css", err)
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "colors.css"))
+	entries, _ := os.ReadDir(dir)
+	if string(got) != "mine" || len(entries) != 1 {
+		t.Errorf("Export changed the folder: colors.css=%q entries=%d", got, len(entries))
+	}
+}

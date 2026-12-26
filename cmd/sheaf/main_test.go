@@ -202,3 +202,19 @@ func TestBuildFailureSaysBuilt(t *testing.T) {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 }
+
+func TestTheme(t *testing.T) {
+	root := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"theme", root}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code %d, stderr %s", code, stderr.String())
+	}
+	want := "copied 5 files to " + filepath.Join(root, "theme") + ": colors.css, highlight.css, page.html, sheaf.js, style.css\n"
+	if stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+	stdout.Reset()
+	if code := run([]string{"theme", root}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "nothing copied") {
+		t.Errorf("second run: code %d, stderr %s", code, stderr.String())
+	}
+}
