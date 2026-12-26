@@ -2,15 +2,20 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/sobh/sheaf/internal/build"
+	"github.com/sobh/sheaf/internal/serve"
 	"github.com/sobh/sheaf/internal/theme"
 )
 
@@ -19,6 +24,9 @@ const usage = `Usage:
                     build the site (default output: ROOT/public)
   sheaf check [ROOT]
                     check links and anchors, write nothing
+  sheaf serve [-a, --addr ADDR] [ROOT]
+                    build, serve at ADDR (default 127.0.0.1:8080) and
+                    rebuild on every change
   sheaf theme [ROOT]
                     copy the built-in theme into ROOT/theme to customise it
   sheaf help        show this help
@@ -44,7 +52,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
-	case "build", "check", "theme":
+	case "build", "check", "serve", "theme":
 	default:
 		fmt.Fprintf(stderr, "sheaf: unknown command %q\n\n%s", cmd, usage)
 		return 2
@@ -56,6 +64,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if cmd == "build" {
 		flags.StringVar(&output, "o", "", "output folder")
 		flags.StringVar(&output, "output", "", "output folder")
+	}
+	addr := "127.0.0.1:8080"
+	if cmd == "serve" {
+		flags.StringVar(&addr, "a", addr, "address")
+		flags.StringVar(&addr, "addr", addr, "address")
 	}
 	var roots []string
 	for {
@@ -80,6 +93,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 	root := "."
 	if len(roots) == 1 {
 		root = roots[0]
+	}
+	if cmd == "serve" {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			fmt.Fprintf(stderr, "sheaf: %v\n", err)
+			return 1
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := serve.Serve(ctx, ln, root, stderr); err != nil {
+			fmt.Fprintf(stderr, "sheaf: %v\n", err)
+			return 1
+		}
+		return 0
 	}
 	if cmd == "theme" {
 		dir := filepath.Join(root, "theme")

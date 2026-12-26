@@ -218,3 +218,13 @@ func TestTheme(t *testing.T) {
 		t.Errorf("second run: code %d, stderr %s", code, stderr.String())
 	}
 }
+
+func TestServeBadAddress(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"serve", "-a", "not an address", t.TempDir()}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "sheaf: ") {
+		t.Errorf("code %d, stderr %q", code, stderr.String())
+	}
+	if code := run([]string{"serve", "-o", "x"}, &stdout, &stderr); code != 2 {
+		t.Errorf("serve takes no -o: code %d", code)
+	}
+}
