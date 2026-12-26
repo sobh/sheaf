@@ -100,6 +100,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "sheaf: %v\n", err)
 			return 1
 		}
+		if !isLoopback(ln.Addr()) {
+			fmt.Fprintf(stderr, "sheaf: warning: serving on %s, reachable from other machines\n", ln.Addr())
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if err := serve.Serve(ctx, ln, root, stderr); err != nil {
@@ -159,6 +162,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout)
 	return 0
+}
+
+// isLoopback reports whether addr only accepts connections from this
+// machine. An unspecified address (0.0.0.0, ::) is not loopback.
+func isLoopback(addr net.Addr) bool {
+	tcp, ok := addr.(*net.TCPAddr)
+	return ok && tcp.IP.IsLoopback()
 }
 
 // plural formats n with noun, adding an s unless n is 1.
