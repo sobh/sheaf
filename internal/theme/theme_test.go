@@ -12,7 +12,7 @@ import (
 )
 
 func TestBuiltInFiles(t *testing.T) {
-	for _, name := range []string{"page.html", "colors.css", "style.css"} {
+	for _, name := range []string{"page.html", "colors.css", "style.css", "highlight.css"} {
 		if _, err := fs.Stat(Files(), name); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -38,7 +38,7 @@ func TestSiteOverridesByName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(Names(disk), " ") != "colors.css logo.svg" || strings.Join(Names(builtIn), " ") != "style.css" {
+	if strings.Join(Names(disk), " ") != "colors.css logo.svg" || strings.Join(Names(builtIn), " ") != "highlight.css style.css" {
 		t.Errorf("disk=%v builtIn=%v", Names(disk), Names(builtIn))
 	}
 }
@@ -48,7 +48,7 @@ func TestAssetsWithoutThemeFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(disk) != 0 || strings.Join(Names(builtIn), " ") != "colors.css style.css" {
+	if len(disk) != 0 || strings.Join(Names(builtIn), " ") != "colors.css highlight.css style.css" {
 		t.Errorf("disk=%v builtIn=%v", disk, Names(builtIn))
 	}
 }
@@ -71,11 +71,17 @@ func builtIn(t *testing.T, name string) string {
 var comment = regexp.MustCompile(`(?s)/\*.*?\*/`)
 
 func TestStyleUsesOnlyTokens(t *testing.T) {
-	css := comment.ReplaceAllString(builtIn(t, "style.css"), "")
+	for _, file := range []string{"style.css", "highlight.css"} {
+		usesOnlyTokens(t, file)
+	}
+}
+
+func usesOnlyTokens(t *testing.T, file string) {
+	css := comment.ReplaceAllString(builtIn(t, file), "")
 	colors := comment.ReplaceAllString(builtIn(t, "colors.css"), "")
 	literal := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|\b(black|white|red|green|blue|gray|grey|orange|yellow|purple|pink|silver)\b`)
 	if m := literal.FindString(css); m != "" {
-		t.Errorf("style.css has a literal colour: %q", m)
+		t.Errorf("%s has a literal colour: %q", file, m)
 	}
 	for _, m := range regexp.MustCompile(`var\((--[\w-]+)`).FindAllStringSubmatch(css, -1) {
 		name := m[1]
@@ -83,7 +89,7 @@ func TestStyleUsesOnlyTokens(t *testing.T) {
 			continue // layout and per-callout properties set in style.css
 		}
 		if !strings.Contains(colors, name+":") {
-			t.Errorf("style.css uses %s, which colors.css does not define", name)
+			t.Errorf("%s uses %s, which colors.css does not define", file, name)
 		}
 	}
 }

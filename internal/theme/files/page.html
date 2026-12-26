@@ -5,8 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Page.Title}}{{if ne .Page.Title .Site.Title}} – {{.Site.Title}}{{end}}</title>
 {{with .Page.Description}}<meta name="description" content="{{.}}">
-{{end}}<link rel="stylesheet" href="{{.Root}}colors.css">
+<meta property="og:description" content="{{.}}">
+{{end}}<meta property="og:title" content="{{.Page.Title}}">
+<meta property="og:site_name" content="{{.Site.Title}}">
+<meta property="og:type" content="website">
+{{with .Canonical}}<link rel="canonical" href="{{.}}">
+<meta property="og:url" content="{{.}}">
+{{end}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="{{.Root}}colors.css">
 <link rel="stylesheet" href="{{.Root}}style.css">
+<link rel="stylesheet" href="{{.Root}}highlight.css">
 </head>
 <body>
 <header>
@@ -17,7 +26,11 @@
 {{range .}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a></li>
 {{end}}</ul>
 </nav>
-{{end}}</header>
+{{end}}<nav class="site-links" aria-label="Site">
+<a href="{{.AZ}}">A–Z</a>{{with .TagIndex}}
+<a href="{{.}}">Tags</a>{{end}}
+</nav>
+</header>
 <nav id="site-nav" class="menu" popover aria-label="Pages">
 {{template "tree" .Menu}}
 </nav>
@@ -31,7 +44,12 @@
 {{template "toc" .}}
 </details>
 {{end}}{{.Content}}
-{{if or .Prev .Next}}<nav class="pager" aria-label="Previous and next">
+{{with .Tags}}<footer class="page-tags">
+<ul aria-label="Tags">
+{{range .}}<li><a href="{{.Href}}" rel="tag">{{.Label}}</a></li>
+{{end}}</ul>
+</footer>
+{{end}}{{if or .Prev .Next}}<nav class="pager" aria-label="Previous and next">
 {{with .Prev}}<a rel="prev" href="{{.Href}}">← {{.Label}}</a>{{end}}
 {{with .Next}}<a rel="next" href="{{.Href}}">{{.Label}} →</a>{{end}}
 </nav>

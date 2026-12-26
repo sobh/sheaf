@@ -153,3 +153,15 @@ func TestHeadingWithoutLettersGetsAnID(t *testing.T) {
 		t.Errorf("headings = %+v", p.Headings)
 	}
 }
+
+func TestCodeIsHighlightedWithClasses(t *testing.T) {
+	got := render(t, parse(t, "```go\nreturn 1\n```\n\n```\nplain <b>\n```\n"))
+	for _, want := range []string{`<pre class="chroma">`, `<span class="k">return</span>`, "<pre><code>plain &lt;b&gt;\n</code></pre>"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "style=") {
+		t.Error("highlighting must use classes, not inline colours")
+	}
+}

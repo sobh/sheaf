@@ -1,0 +1,47 @@
+/* Syntax highlighting: chroma's classes, coloured from the --syn-* tokens
+ * in colors.css. */
+.chroma .k, .chroma .kc, .chroma .kd, .chroma .kn, .chroma .kp, .chroma .kr,
+.chroma .ow, .chroma .nt {
+	color: var(--syn-keyword);
+}
+
+.chroma .kt, .chroma .nc, .chroma .nn, .chroma .ne {
+	color: var(--syn-type);
+}
+
+.chroma .s, .chroma .s1, .chroma .s2, .chroma .sa, .chroma .sb, .chroma .sc,
+.chroma .sd, .chroma .se, .chroma .sh, .chroma .si, .chroma .sr, .chroma .ss,
+.chroma .sx {
+	color: var(--syn-string);
+}
+
+.chroma .c, .chroma .c1, .chroma .ch, .chroma .cm, .chroma .cp, .chroma .cpf,
+.chroma .cs {
+	color: var(--syn-comment);
+	font-style: italic;
+}
+
+.chroma .m, .chroma .mb, .chroma .mf, .chroma .mh, .chroma .mi, .chroma .il,
+.chroma .mo {
+	color: var(--syn-number);
+}
+
+.chroma .nf, .chroma .fm, .chroma .nb, .chroma .bp, .chroma .na {
+	color: var(--syn-function);
+}
+
+.chroma .gi {
+	color: var(--syn-inserted);
+}
+
+.chroma .gd {
+	color: var(--syn-deleted);
+}
+
+.chroma .ge {
+	font-style: italic;
+}
+
+.chroma .gs, .chroma .gh, .chroma .gu {
+	font-weight: 600;
+}

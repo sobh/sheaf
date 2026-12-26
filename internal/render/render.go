@@ -10,8 +10,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sobh/sheaf/internal/generate"
 	"github.com/sobh/sheaf/internal/nav"
 	"github.com/sobh/sheaf/internal/site"
+	"github.com/sobh/sheaf/internal/sitemap"
+	"github.com/sobh/sheaf/internal/tags"
 )
 
 // Link is a labelled link, relative to the page being rendered.
@@ -28,9 +31,20 @@ type Item struct {
 	Children []Item
 }
 
+// Site is what the renderer knows about the whole site.
+type Site struct {
+	Title string
+	URL   string // the published address; "" when unknown
+	Tags  bool   // the site has tag pages
+}
+
 // Data is what page.html sees.
 type Data struct {
-	Site        struct{ Title string }
+	Site        Site
+	Canonical   string // the page's published address; "" without Site.URL
+	AZ          string // link to the A–Z page
+	TagIndex    string // link to the tag index; "" without tags
+	Tags        []Link // the page's tags
 	Page        *site.Page
 	Home        string // the brand link: the home page, else the first page
 	Root        string // the way back to the root: "", "../", "../../"
@@ -43,27 +57,37 @@ type Data struct {
 	Content     template.HTML
 }
 
-// Renderer holds the parsed template and the tree.
+// Renderer holds the parsed template, the tree and the site.
 type Renderer struct {
-	tmpl  *template.Template
-	tree  *nav.Tree
-	title string
+	tmpl *template.Template
+	tree *nav.Tree
+	site Site
 }
 
 // New parses page.html from theme.
-func New(theme fs.FS, tree *nav.Tree, title string) (*Renderer, error) {
+func New(theme fs.FS, tree *nav.Tree, s Site) (*Renderer, error) {
 	tmpl, err := template.ParseFS(theme, "page.html")
 	if err != nil {
 		return nil, err
 	}
-	return &Renderer{tmpl: tmpl, tree: tree, title: title}, nil
+	return &Renderer{tmpl: tmpl, tree: tree, site: s}, nil
 }
 
 // Page renders p. content is inserted unescaped, so it must be HTML produced
 // by the site's own Markdown renderer, never untrusted markup.
 func (r *Renderer) Page(p *site.Page, content []byte) ([]byte, error) {
 	d := Data{Page: p, Root: site.Root(p.Out), Content: template.HTML(content)}
-	d.Site.Title = r.title
+	d.Site = r.site
+	if r.site.URL != "" {
+		d.Canonical = sitemap.URL(r.site.URL, p.Out)
+	}
+	d.AZ = site.Rel(p.Out, generate.AZOut)
+	if r.site.Tags {
+		d.TagIndex = site.Rel(p.Out, tags.IndexOut)
+	}
+	for _, t := range p.Tags {
+		d.Tags = append(d.Tags, Link{Label: t, Href: site.Rel(p.Out, tags.Out(t))})
+	}
 	if home := firstPage(r.tree.Root); home != nil {
 		d.Home = href(p, home)
 	}

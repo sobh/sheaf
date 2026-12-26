@@ -27,7 +27,7 @@ func pages() []*site.Page {
 func renderArch(t *testing.T) string {
 	t.Helper()
 	ps := pages()
-	r, err := New(theme.Files(), nav.Build(ps, nil), "Notes")
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestPageHasEveryPart(t *testing.T) {
 
 func build(t *testing.T, ps []*site.Page) *Renderer {
 	t.Helper()
-	r, err := New(theme.Files(), nav.Build(ps, nil), "Notes")
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,5 +140,45 @@ func TestHref(t *testing.T) {
 		if got != c.want {
 			t.Errorf("href(%q, %q) = %q, want %q", c.from, c.to, got, c.want)
 		}
+	}
+}
+
+func TestSiteLinksTagsAndCanonical(t *testing.T) {
+	ps := pages()
+	arch := ps[3]
+	arch.Tags = []string{"linux", "open-bsd"}
+	s := Site{Title: "Notes", URL: "https://x.org/notes/", Tags: true}
+	r, err := New(theme.Files(), nav.Build(ps, nil), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.Page(arch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(out)
+	for _, want := range []string{
+		`<link rel="canonical" href="https://x.org/notes/software/os/arch.html">`,
+		`<meta property="og:title" content="Arch">`,
+		`<meta property="og:site_name" content="Notes">`,
+		`<a href="../../a-z.html">A–Z</a>`,
+		`<a href="../../tags/index.html">Tags</a>`,
+		`<li><a href="../../tags/open-bsd.html" rel="tag">open-bsd</a></li>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+}
+
+func TestNoTagsNoURL(t *testing.T) {
+	html := renderArch(t)
+	for _, absent := range []string{"canonical", "og:url", ">Tags<", "page-tags"} {
+		if strings.Contains(html, absent) {
+			t.Errorf("unexpected %s", absent)
+		}
+	}
+	if !strings.Contains(html, `<a href="../../a-z.html">A–Z</a>`) {
+		t.Error("the A–Z link is always there")
 	}
 }

@@ -108,7 +108,7 @@ func Run(opt Options) (*Result, error) {
 		title = filepath.Base(root) // no config title and no home page
 	}
 	themeDir := filepath.Join(root, "theme")
-	r, err := render.New(theme.Site(themeDir), tree, title)
+	r, err := render.New(theme.Site(themeDir), tree, render.Site{Title: title})
 	if err != nil {
 		return nil, fmt.Errorf("theme: %w", err)
 	}

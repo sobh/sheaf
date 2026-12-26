@@ -161,6 +161,34 @@ body > aside a:hover {
 	text-transform: uppercase;
 }
 
+.site-links {
+	display: flex;
+	gap: 1rem;
+	margin-left: auto;
+}
+
+.page-tags ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+	margin: 2rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.page-tags a {
+	padding: .1rem .5rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	color: var(--fg-muted);
+	font-size: .85rem;
+	text-decoration: none;
+}
+
+.page-tags a::before {
+	content: "#";
+}
+
 .breadcrumbs {
 	color: var(--fg-muted);
 	font-size: .85rem;

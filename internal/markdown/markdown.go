@@ -7,7 +7,9 @@ import (
 	"path"
 	"strings"
 
+	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
 	"github.com/yuin/goldmark"
+	highlighting "github.com/yuin/goldmark-highlighting/v2"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
@@ -22,7 +24,15 @@ import (
 // New returns the goldmark setup every page uses.
 func New() goldmark.Markdown {
 	return goldmark.New(
-		goldmark.WithExtensions(extension.GFM),
+		goldmark.WithExtensions(
+			extension.GFM,
+			// Code is highlighted at build time into CSS classes; highlight.css
+			// colours them from the theme's tokens
+			highlighting.NewHighlighting(
+				highlighting.WithFormatOptions(chromahtml.WithClasses(true)),
+				highlighting.WithGuessLanguage(false),
+			),
+		),
 		goldmark.WithParserOptions(parser.WithASTTransformers(
 			util.Prioritized(headingIDs{}, 100),
 			util.Prioritized(callouts{}, 200),
