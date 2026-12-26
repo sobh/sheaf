@@ -10,7 +10,8 @@ right nav) of semantic HTML that works with JavaScript off.
   links all work, and your Markdown still reads right on GitHub.
 - 🚫 No JavaScript needed: highlighting and diagrams are made at build time,
   the phone menu is a native popover. One optional script remembers the
-  sidebar width and loads search.
+  sidebar width and loads search. "No JavaScript" means the theme needs
+  none; raw HTML in your own Markdown passes through as written.
 - 🎨 Colours come from one file of tokens, so a palette restyles a site.
 
 ## 📦 Install
@@ -29,12 +30,34 @@ sheaf build ~/notes              # writes ~/notes/public
 sheaf build -o /tmp/site ~/notes
 sheaf check ~/notes              # links and anchors, writes nothing
 sheaf serve ~/notes              # http://127.0.0.1:8080, rebuilds on save
+sheaf serve -a 127.0.0.1:9000 ~/notes
 sheaf theme ~/notes              # copies the built-in theme into theme/
 ```
 
 `sheaf check` and `sheaf build` print problems as `file:line: message` and
 exit 1 when there are errors; a failed build never touches the previous
 output. Add `public/` and `.sheaf/` to your site's `.gitignore`.
+
+`sheaf check` writes nothing, and does not render diagrams (it only checks
+that the page's links and anchors resolve).
+
+### Serve
+
+`sheaf serve -a, --addr ADDR` sets the address (default `127.0.0.1:8080`,
+this machine only). Serve builds into `.sheaf/serve`, rebuilds when a file
+changes, and keeps serving the last good build when a rebuild has errors.
+Hidden paths and folders without an `index.html` are not served. Binding a
+non-loopback address prints a warning, as the site is then reachable from
+other machines.
+
+> [!NOTE]
+> On OpenBSD and macOS the watcher uses one file descriptor per watched
+> file, so a big site can hit the open files limit. Raise it with
+> `ulimit -n 4096` before `sheaf serve`.
+
+> [!WARNING]
+> `sheaf build` runs the `[mermaid] command` from `sheaf.toml`, so only
+> build sites you trust.
 
 ## 📄 Pages
 
@@ -91,11 +114,18 @@ build:
 sheaf build ~/notes && pagefind --site ~/notes/public
 ```
 
+> [!NOTE]
+> Pagefind's search UI needs `'wasm-unsafe-eval'` in `script-src` under a
+> Content-Security-Policy.
+
 ## 📊 Diagrams
 
 ` ```mermaid ` blocks become inline SVG at build time with `mmdc`, cached in
-`.sheaf/cache/`. Without `mmdc`, or when a diagram fails, the block stays
-code and sheaf warns.
+`.sheaf/cache/` (safe to delete; it is rebuilt on the next build). Without
+`mmdc`, or when a diagram fails, the block stays code and sheaf warns.
+
+Mermaid's default theme is light, so diagrams may look out of place in dark
+mode; a diagram can set its own theme with an `%%{init}%%` directive.
 
 ## 🎨 Themes
 
