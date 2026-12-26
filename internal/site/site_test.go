@@ -19,8 +19,8 @@ func TestProblems(t *testing.T) {
 	if strings.Join(got, "|") != want {
 		t.Errorf("got  %s\nwant %s", strings.Join(got, "|"), want)
 	}
-	if ps.Errors() != 3 || ps.FailedFiles() != 3 {
-		t.Errorf("errors=%d failed=%d, want 3 and 3", ps.Errors(), ps.FailedFiles())
+	if ps.Errors() != 3 {
+		t.Errorf("errors=%d, want 3", ps.Errors())
 	}
 }
 

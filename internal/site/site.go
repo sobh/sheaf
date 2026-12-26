@@ -146,17 +146,6 @@ func (ps *Problems) Errors() int {
 	return n
 }
 
-// FailedFiles counts the files with at least one error.
-func (ps *Problems) FailedFiles() int {
-	files := map[string]bool{}
-	for _, p := range ps.List {
-		if !p.Warning {
-			files[p.File] = true
-		}
-	}
-	return len(files)
-}
-
 // Sorted returns the problems by file, then line; a file's problems without
 // a line (line 0) come first.
 func (ps *Problems) Sorted() []Problem {

@@ -15,6 +15,7 @@ import (
 	"syscall"
 
 	"github.com/sobh/sheaf/internal/build"
+	"github.com/sobh/sheaf/internal/report"
 	"github.com/sobh/sheaf/internal/serve"
 	"github.com/sobh/sheaf/internal/theme"
 )
@@ -118,7 +119,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "sheaf: %v\n", err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "copied %s to %s: %s\n", plural(len(names), "file"), dir, strings.Join(names, ", "))
+		fmt.Fprintf(stdout, "copied %s to %s: %s\n", report.Plural(len(names), "file"), dir, strings.Join(names, ", "))
 		return 0
 	}
 	outDir := output
@@ -130,35 +131,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sheaf: %v\n", err)
 		return 1
 	}
-	warnings := 0
-	for _, p := range res.Problems.Sorted() {
-		if p.Warning {
-			warnings++
-		}
-		if p.File != "" {
-			p.File = filepath.Join(root, filepath.FromSlash(p.File))
-		}
-		fmt.Fprintln(stderr, p)
-	}
+	warnings := report.Problems(stderr, root, &res.Problems)
 	if res.FailedPages > 0 {
 		done := "built"
 		if cmd == "check" {
 			done = "checked"
 		}
-		fmt.Fprintf(stderr, "%s failed, %d %s\n", plural(res.FailedPages, "page"), res.Pages-res.FailedPages, done)
+		fmt.Fprintf(stderr, "%s failed, %d %s\n", report.Plural(res.FailedPages, "page"), res.Pages-res.FailedPages, done)
 		return 1
 	}
 	if n := res.Problems.Errors(); n > 0 {
-		fmt.Fprintf(stderr, "%s found, nothing written\n", plural(n, "error"))
+		fmt.Fprintf(stderr, "%s found, nothing written\n", report.Plural(n, "error"))
 		return 1
 	}
 	if cmd == "build" {
-		fmt.Fprintf(stdout, "%s built in %s", plural(res.Pages, "page"), outDir)
+		fmt.Fprintf(stdout, "%s built in %s", report.Plural(res.Pages, "page"), outDir)
 	} else {
-		fmt.Fprintf(stdout, "%s checked", plural(res.Pages, "page"))
+		fmt.Fprintf(stdout, "%s checked", report.Plural(res.Pages, "page"))
 	}
 	if warnings > 0 {
-		fmt.Fprintf(stdout, ", %s", plural(warnings, "warning"))
+		fmt.Fprintf(stdout, ", %s", report.Plural(warnings, "warning"))
 	}
 	fmt.Fprintln(stdout)
 	return 0
@@ -169,12 +161,4 @@ func run(args []string, stdout, stderr io.Writer) int {
 func isLoopback(addr net.Addr) bool {
 	tcp, ok := addr.(*net.TCPAddr)
 	return ok && tcp.IP.IsLoopback()
-}
-
-// plural formats n with noun, adding an s unless n is 1.
-func plural(n int, noun string) string {
-	if n == 1 {
-		return fmt.Sprintf("1 %s", noun)
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
 }
