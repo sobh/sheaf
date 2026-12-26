@@ -28,7 +28,7 @@ for diagrams and [Pagefind](https://pagefind.app) for search.
 ```sh
 sheaf build ~/notes              # writes ~/notes/public
 sheaf build -o /tmp/site ~/notes
-sheaf check ~/notes              # links and anchors, writes nothing
+sheaf check ~/notes              # everything a build checks, writes nothing
 sheaf serve ~/notes              # http://127.0.0.1:8080, rebuilds on save
 sheaf serve -a 127.0.0.1:9000 ~/notes
 sheaf theme ~/notes              # copies the built-in theme into theme/
@@ -38,8 +38,9 @@ sheaf theme ~/notes              # copies the built-in theme into theme/
 exit 1 when there are errors; a failed build never touches the previous
 output. Add `public/` and `.sheaf/` to your site's `.gitignore`.
 
-`sheaf check` writes nothing, and does not render diagrams (it only checks
-that the page's links and anchors resolve).
+`sheaf check` reports everything a build checks except diagrams: front
+matter, links, anchors, output clashes and templates. It writes nothing,
+and does not render diagrams.
 
 ### Serve
 
@@ -49,6 +50,11 @@ changes, and keeps serving the last good build when a rebuild has errors.
 Hidden paths and folders without an `index.html` are not served. Binding a
 non-loopback address prints a warning, as the site is then reachable from
 other machines.
+
+- Serve has no Pagefind index, so its search box removes itself.
+- Serve does not see edits to files outside the root, such as the target of
+  a symlinked theme file. Save a file in the site to rebuild.
+- A rebuild that renders new diagrams holds requests until it is done.
 
 > [!NOTE]
 > On OpenBSD and macOS the watcher uses one file descriptor per watched
@@ -106,9 +112,9 @@ at the host root. A file of the same name in `static/` replaces either.
 
 ## 🔍 Search
 
-The A–Z page (`a-z.html`) lists every page and its headings; it works with
-JavaScript off. For a search box, set `search = "pagefind"` and index the
-build:
+The A–Z page (`a-z.html`) lists every page and its second-level
+headings; it works with JavaScript off. For a search box, set
+`search = "pagefind"` and index the build:
 
 ```sh
 sheaf build ~/notes && pagefind --site ~/notes/public
@@ -130,7 +136,9 @@ mode; a diagram can set its own theme with an `%%{init}%%` directive.
 ## 🎨 Themes
 
 `sheaf theme` copies the built-in files into `theme/`; any file there
-replaces the built-in one of the same name.
+replaces the built-in one of the same name, and extra files in `theme/` are
+copied to the output as they are. `sheaf theme` refuses, and copies nothing,
+if any of the files already exists.
 
 | File | What |
 | --- | --- |
