@@ -27,6 +27,9 @@ func (headingIDs) Transform(doc *ast.Document, reader text.Reader, _ parser.Cont
 			return ast.WalkContinue, nil
 		}
 		base := Slug(PlainText(h, src))
+		if base == "" {
+			base = "section" // a heading of emoji or symbols only
+		}
 		id := base
 		for issued[id] {
 			next[base]++

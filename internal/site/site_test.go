@@ -66,3 +66,16 @@ func TestRel(t *testing.T) {
 		}
 	}
 }
+
+func TestNameTitle(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"open-bsd_notes", "Open bsd notes"},
+		{"éclair", "Éclair"},
+		{"", ""},
+		{"README", "README"},
+	} {
+		if got := NameTitle(c.in); got != c.want {
+			t.Errorf("NameTitle(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

@@ -196,9 +196,3 @@ func TestSingleFolderSite(t *testing.T) {
 		t.Errorf("menu =\n%s", b.String())
 	}
 }
-
-func TestFolderLabel(t *testing.T) {
-	if got := folderLabel("lists/open-bsd_notes"); got != "Open bsd notes" {
-		t.Errorf("got %q", got)
-	}
-}

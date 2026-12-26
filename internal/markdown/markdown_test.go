@@ -65,7 +65,7 @@ func TestTitleFromFrontMatterThenH1ThenFile(t *testing.T) {
 	if p := parse(t, "Intro\n\n## Two\n\n# From H1\n"); p.Title != "From H1" {
 		t.Errorf("title = %q, want first H1", p.Title)
 	}
-	if p := parse(t, "No headings\n"); p.Title != "open bsd install" {
+	if p := parse(t, "No headings\n"); p.Title != "Open bsd install" {
 		t.Errorf("title = %q, want file name", p.Title)
 	}
 }
@@ -144,5 +144,12 @@ func TestRawHTMLPassesThrough(t *testing.T) {
 	p := parse(t, "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>.\n")
 	if got := render(t, p); !strings.Contains(got, "<kbd>Ctrl</kbd>") {
 		t.Errorf("raw HTML dropped: %s", got)
+	}
+}
+
+func TestHeadingWithoutLettersGetsAnID(t *testing.T) {
+	p := parse(t, "## 🔍\n\n## ✨\n")
+	if len(p.Headings) != 2 || p.Headings[0].ID != "section" || p.Headings[1].ID != "section-1" {
+		t.Errorf("headings = %+v", p.Headings)
 	}
 }

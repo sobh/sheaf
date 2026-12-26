@@ -51,7 +51,7 @@ func Parse(md goldmark.Markdown, p *site.Page) {
 		}
 	}
 	if p.Title == "" {
-		p.Title = fileTitle(p.Src)
+		p.Title = site.NameTitle(strings.TrimSuffix(path.Base(p.Src), ".md"))
 	}
 	p.Description = p.Meta.Description
 	if p.Description == "" {
@@ -64,12 +64,6 @@ func Render(md goldmark.Markdown, p *site.Page) ([]byte, error) {
 	var buf bytes.Buffer
 	err := md.Renderer().Render(&buf, p.Body, p.Doc)
 	return buf.Bytes(), err
-}
-
-// fileTitle turns "open-bsd_notes.md" into "open bsd notes".
-func fileTitle(src string) string {
-	name := strings.TrimSuffix(path.Base(src), ".md")
-	return strings.NewReplacer("-", " ", "_", " ").Replace(name)
 }
 
 func headings(doc ast.Node, src []byte) []site.Heading {

@@ -290,7 +290,7 @@ func TestTrailingSlashOnFileIsNotAnAsset(t *testing.T) {
 	r, pages := fixture(t, root, map[string]string{"a.md": "# A\n\n[l](logo.svg/)\n"})
 	var ps site.Problems
 	r.Page(pages["a.md"], &ps)
-	if len(ps.List) != 1 || ps.List[0].Msg != "link to logo.svg/: no such page" || len(r.Assets) != 0 {
+	if len(ps.List) != 1 || ps.List[0].Msg != "link to logo.svg/: no such file" || len(r.Assets) != 0 {
 		t.Errorf("problems=%v assets=%v", msgs(&ps), r.Assets)
 	}
 }
@@ -350,5 +350,15 @@ func TestAssetFromRootAndDeepPage(t *testing.T) {
 	}
 	if got := dests(pages["x/y/deep.md"]); got[0] != "../../logo.svg" {
 		t.Errorf("deep dest = %v", got)
+	}
+}
+
+func TestMissingFileSaysFile(t *testing.T) {
+	r, pages := fixture(t, t.TempDir(), map[string]string{"a.md": "# A\n\n![x](img/nope.png) [y](nope.md) [z](nope)\n"})
+	var ps site.Problems
+	r.Page(pages["a.md"], &ps)
+	want := "a.md:3: link to img/nope.png: no such file|a.md:3: link to nope.md: no such page|a.md:3: link to nope: no such page"
+	if got := strings.Join(msgs(&ps), "|"); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }

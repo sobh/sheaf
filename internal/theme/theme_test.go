@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -182,4 +183,14 @@ func TestAssetsDanglingSymlink(t *testing.T) {
 	if _, _, err := Assets(dir); err == nil || !strings.Contains(err.Error(), "theme/style.css") {
 		t.Errorf("err = %v, want one naming theme/style.css", err)
 	}
+}
+
+// Names returns (for tests) the keys of m, sorted.
+func Names[V any](m map[string]V) []string {
+	names := make([]string, 0, len(m))
+	for n := range m {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
 }

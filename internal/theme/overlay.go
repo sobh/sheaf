@@ -7,7 +7,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -100,14 +99,4 @@ func walkTheme(dir, rel string, seen map[string]bool, add func(string)) error {
 		}
 	}
 	return nil
-}
-
-// Names returns the keys of m, sorted.
-func Names[V any](m map[string]V) []string {
-	names := make([]string, 0, len(m))
-	for n := range m {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
 }

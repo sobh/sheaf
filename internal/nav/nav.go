@@ -6,8 +6,6 @@ import (
 	"path"
 	"sort"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/sobh/sheaf/internal/site"
 )
@@ -26,7 +24,7 @@ func (n *Node) Label() string {
 	if n.Page != nil {
 		return n.Page.Label()
 	}
-	return folderLabel(n.Dir)
+	return site.NameTitle(path.Base(n.Dir))
 }
 
 // key is the node's source path, for breaking ties.
@@ -211,11 +209,4 @@ func (t *Tree) Breadcrumbs(p *site.Page) []*Node {
 func (t *Tree) PrevNext(p *site.Page) (prev, next *site.Page) {
 	a := t.adjacent[p]
 	return a[0], a[1]
-}
-
-// folderLabel turns "open-bsd_notes" into "Open bsd notes".
-func folderLabel(dir string) string {
-	name := strings.NewReplacer("-", " ", "_", " ").Replace(path.Base(dir))
-	r, size := utf8.DecodeRuneInString(name)
-	return string(unicode.ToUpper(r)) + name[size:]
 }

@@ -8,6 +8,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark/ast"
 )
@@ -156,4 +158,16 @@ func Rel(from, to string) string {
 // Root is the way from output file out back to the root: "" or "../" steps.
 func Root(out string) string {
 	return strings.TrimSuffix(Rel(out, "index.html"), "index.html")
+}
+
+// NameTitle turns a file or folder name into a label: "-" and "_" become
+// spaces and the first letter is upper case ("open-bsd_notes" gives
+// "Open bsd notes").
+func NameTitle(name string) string {
+	name = strings.NewReplacer("-", " ", "_", " ").Replace(name)
+	r, size := utf8.DecodeRuneInString(name)
+	if size == 0 {
+		return name
+	}
+	return string(unicode.ToUpper(r)) + name[size:]
 }

@@ -77,7 +77,7 @@ body > header a[aria-current] {
 	font-size: .9rem;
 }
 
-@media (width >= 60rem) {
+@media (min-width: 60rem) {
 	.menu[popover] {
 		display: block;
 		position: static;
@@ -231,7 +231,7 @@ td {
 .callout.caution { --callout: var(--error); }
 
 /* Narrow screens: one column; the menu opens from the ☰ button */
-@media (width < 60rem) {
+@media (max-width: 59.99rem) {
 	body {
 		grid-template: "header" auto "main" 1fr "aside" auto / minmax(0, 1fr);
 	}
@@ -282,7 +282,7 @@ td {
 
 /* ...and in the single column the menu sits before the article */
 @supports not selector(:popover-open) {
-	@media (width < 60rem) {
+	@media (max-width: 59.99rem) {
 		body {
 			grid-template: "header" auto "menu" auto "main" 1fr "aside" auto / minmax(0, 1fr);
 		}

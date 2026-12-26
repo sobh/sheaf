@@ -107,7 +107,11 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 			r.Assets[p] = true
 			return site.Rel(from.Out, p) + query + fragment(frag)
 		}
-		ps.Errorf(from.Src, line, "link to %s: no such page", dest)
+		what := "page"
+		if ext := path.Ext(p); ext != "" && !strings.EqualFold(ext, ".md") {
+			what = "file"
+		}
+		ps.Errorf(from.Src, line, "link to %s: no such %s", dest, what)
 		return dest
 	}
 	if frag != "" && !page.HasHeading(frag) {
