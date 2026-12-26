@@ -38,7 +38,7 @@ func TestSiteOverridesByName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(Names(disk), " ") != "colors.css logo.svg" || strings.Join(Names(builtIn), " ") != "highlight.css style.css" {
+	if strings.Join(Names(disk), " ") != "colors.css logo.svg" || strings.Join(Names(builtIn), " ") != "highlight.css sheaf.js style.css" {
 		t.Errorf("disk=%v builtIn=%v", Names(disk), Names(builtIn))
 	}
 }
@@ -48,7 +48,7 @@ func TestAssetsWithoutThemeFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(disk) != 0 || strings.Join(Names(builtIn), " ") != "colors.css highlight.css style.css" {
+	if len(disk) != 0 || strings.Join(Names(builtIn), " ") != "colors.css highlight.css sheaf.js style.css" {
 		t.Errorf("disk=%v builtIn=%v", disk, Names(builtIn))
 	}
 }
@@ -253,5 +253,17 @@ func TestThemeColorMatchesBackground(t *testing.T) {
 	}
 	if got["light"] != light["--bg"] || got["dark"] != dark["--bg"] {
 		t.Errorf("theme-color light/dark = %q/%q, want --bg %q/%q", got["light"], got["dark"], light["--bg"], dark["--bg"])
+	}
+}
+
+func TestScriptIsOptional(t *testing.T) {
+	js := builtIn(t, "sheaf.js")
+	for _, want := range []string{"--menu", "localStorage", "PagefindUI", "try {"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("sheaf.js lacks %s", want)
+		}
+	}
+	if !strings.Contains(builtIn(t, "style.css"), "resize: horizontal") {
+		t.Error("the sidebar must resize without the script")
 	}
 }

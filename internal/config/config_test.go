@@ -84,3 +84,15 @@ func TestLoadRejectsUnknownKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchMustBePagefind(t *testing.T) {
+	for data, ok := range map[string]bool{`search = "pagefind"`: true, `search = "lunr"`: false} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, File), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(root); (err == nil) != ok {
+			t.Errorf("%s: err = %v", data, err)
+		}
+	}
+}

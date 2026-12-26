@@ -85,6 +85,10 @@ body > header a[aria-current] {
 		width: auto;
 		height: auto;
 		overflow: auto;
+		/* Drag the corner to widen; sheaf.js remembers it, if it runs */
+		resize: horizontal;
+		min-width: 9rem;
+		max-width: 30rem;
 	}
 }
 

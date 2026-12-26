@@ -64,8 +64,29 @@ func TestPageHasEveryPart(t *testing.T) {
 	if strings.Contains(html, "#deep") {
 		t.Error("contents should hold h2 and h3 only")
 	}
-	if strings.Contains(html, "<script") {
-		t.Error("pages need no script")
+	// The only script is the optional sheaf.js, deferred
+	if n := strings.Count(html, "<script"); n != 1 || !strings.Contains(html, `<script src="../../sheaf.js" defer></script>`) {
+		t.Errorf("scripts = %d, want only sheaf.js", n)
+	}
+	if strings.Contains(html, `id="search"`) {
+		t.Error("no search box without search = \"pagefind\"")
+	}
+}
+
+func TestSearchBox(t *testing.T) {
+	ps := pages()
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes", Search: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.Page(ps[3], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<div id="search" class="search" data-pagefind="../../pagefind/"></div>`, "<article data-pagefind-body>"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("missing %s", want)
+		}
 	}
 }
 

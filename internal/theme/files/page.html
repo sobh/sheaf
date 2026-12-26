@@ -30,12 +30,13 @@
 <a href="{{.AZ}}"{{if .AZCurrent}} aria-current="page"{{end}}>A–Z</a>{{with .TagIndex}}
 <a href="{{.}}"{{if $.TagsCurrent}} aria-current="page"{{end}}>Tags</a>{{end}}
 </nav>
-</header>
+{{if .Site.Search}}<div id="search" class="search" data-pagefind="{{.Root}}pagefind/"></div>
+{{end}}</header>
 <nav id="site-nav" class="menu" popover aria-label="Pages">
 {{template "tree" .Menu}}
 </nav>
 <main>
-<article>
+<article{{if not .Generated}} data-pagefind-body{{end}}>
 {{with .Breadcrumbs}}<nav class="breadcrumbs" aria-label="Breadcrumbs">
 {{range $i, $c := .}}{{if $i}} › {{end}}{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}{{end}}
 </nav>
@@ -67,6 +68,7 @@
 {{end}}</ul>
 </nav>
 {{end}}</aside>
+<script src="{{.Root}}sheaf.js" defer></script>
 </body>
 </html>
 {{define "tree"}}<ul>

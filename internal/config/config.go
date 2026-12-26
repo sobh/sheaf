@@ -48,5 +48,8 @@ func Load(root string) (Config, error) {
 	if unknown := md.Undecoded(); len(unknown) > 0 {
 		return Config{}, fmt.Errorf("unknown key %q", unknown[0].String())
 	}
+	if cfg.Search != "" && cfg.Search != "pagefind" {
+		return Config{}, fmt.Errorf("search = %q: the only search is \"pagefind\"", cfg.Search)
+	}
 	return cfg, nil
 }

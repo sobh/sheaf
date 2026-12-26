@@ -31,9 +31,10 @@ type Item struct {
 
 // Site is what the renderer knows about the whole site.
 type Site struct {
-	Title string
-	URL   string // the published address; "" when unknown
-	Tags  bool   // the site has tag pages
+	Title  string
+	URL    string // the published address; "" when unknown
+	Tags   bool   // the site has tag pages
+	Search bool   // a Pagefind search box (search = "pagefind")
 }
 
 // Data is what page.html sees.

@@ -127,7 +127,7 @@ func Run(opt Options) (*Result, error) {
 		title = filepath.Base(root) // no config title and no home page
 	}
 	themeDir := filepath.Join(root, "theme")
-	r, err := render.New(theme.Site(themeDir), tree, render.Site{Title: title, URL: base, Tags: len(tagIndex) > 0})
+	r, err := render.New(theme.Site(themeDir), tree, render.Site{Title: title, URL: base, Tags: len(tagIndex) > 0, Search: cfg.Search == "pagefind"})
 	if err != nil {
 		return nil, fmt.Errorf("theme: %w", err)
 	}
