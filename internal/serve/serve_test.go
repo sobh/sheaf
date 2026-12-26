@@ -3,9 +3,11 @@ package serve
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,17 +108,181 @@ func TestServeAndRebuild(t *testing.T) {
 	}
 }
 
-func TestIgnored(t *testing.T) {
-	root := "/site"
-	for name, want := range map[string]bool{
-		"/site/a.md":                true,
-		"/site/.sheaf/serve/x.html": false,
-		"/site/.git/index":          false,
-		"/site/docs/.a.md.swp":      false,
-		"/site/docs/a.md~":          false,
+// start serves root on a random loopback port until the test ends.
+func start(t *testing.T, root string) (base string, log *syncBuffer) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	log = &syncBuffer{}
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, ln, root, log) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Serve: %v", err)
+		}
+	})
+	return "http://" + ln.Addr().String() + "/", log
+}
+
+func writeFile(t *testing.T, root, name, data string) {
+	t.Helper()
+	p := filepath.Join(root, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestServeRootErrors(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	writeFile(t, filepath.Dir(file), "f", "x")
+	badConfig := t.TempDir()
+	writeFile(t, badConfig, "sheaf.toml", "nonsense = [\n")
+	for name, root := range map[string]string{
+		"missing":    filepath.Join(t.TempDir(), "nope"),
+		"not folder": file,
+		"bad config": badConfig,
 	} {
-		if got := !ignored(root, name); got != want {
-			t.Errorf("ignored(%s) = %v", name, !got)
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = Serve(context.Background(), ln, root, io.Discard)
+		ln.Close()
+		if err == nil {
+			t.Errorf("%s: Serve returned nil", name)
+		}
+	}
+}
+
+func TestNoNotFoundDuringRebuild(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "sheaf.toml", "[mermaid]\ncommand = \"\"\n")
+	writeFile(t, root, "index.md", "# v0\n")
+	base, log := start(t, root)
+
+	stop := make(chan struct{})
+	bad := make(chan string, 1)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				resp, err := http.Get(base + "index.html")
+				if err != nil {
+					continue
+				}
+				io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusOK {
+					select {
+					case bad <- resp.Status:
+					default:
+					}
+					return
+				}
+			}
+		}()
+	}
+	for i := 1; i <= 20; i++ {
+		writeFile(t, root, "index.md", fmt.Sprintf("# v%d\n", i))
+		waitBody(t, base+"index.html", fmt.Sprintf("v%d</h1>", i), log)
+	}
+	close(stop)
+	wg.Wait()
+	select {
+	case status := <-bad:
+		t.Fatalf("index.html answered %s during a rebuild", status)
+	default:
+	}
+}
+
+func TestHandlerHidesPathsAndListings(t *testing.T) {
+	out := t.TempDir()
+	writeFile(t, out, "index.html", "home")
+	writeFile(t, out, "docs/index.html", "docs")
+	writeFile(t, out, "bare/x.html", "x")
+	writeFile(t, out, ".sheaf-build/secret.html", "secret")
+	writeFile(t, out, ".hidden.html", "hidden")
+	h := handler(&sync.RWMutex{}, out)
+	for path, want := range map[string]int{
+		"/":                         200,
+		"/index.html":               301, // FileServer's own redirect to ./
+		"/docs/":                    200,
+		"/bare/x.html":              200,
+		"/bare/":                    404,
+		"/bare":                     404,
+		"/.sheaf-build":             404,
+		"/.sheaf-build/":            404,
+		"/.sheaf-build/secret.html": 404,
+		"/docs/../.sheaf-build/":    404,
+		"/.hidden.html":             404,
+		"/missing.html":             404,
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != want {
+			t.Errorf("GET %s = %d, want %d", path, rec.Code, want)
+		}
+	}
+}
+
+func TestNestedFolderCreatedWithFile(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "sheaf.toml", "[mermaid]\ncommand = \"\"\n")
+	writeFile(t, root, "index.md", "# Home\n")
+	base, log := start(t, root)
+	waitBody(t, base+"index.html", "Home", log)
+	writeFile(t, root, "a/b/c.md", "# Deep\n")
+	waitBody(t, base+"a/b/c.html", "Deep", log)
+	// and the new folders are watched
+	writeFile(t, root, "a/b/c.md", "# Deeper\n")
+	waitBody(t, base+"a/b/c.html", "Deeper", log)
+}
+
+func waitBody(t *testing.T, url, want string, log *syncBuffer) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if resp, err := http.Get(url); err == nil {
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if strings.Contains(string(b), want) {
+				return
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s never contained %q; log:\n%s", url, want, log.String())
+}
+
+func TestIgnored(t *testing.T) {
+	tests := []struct {
+		name        string
+		wantIgnored bool
+	}{
+		{"/site/a.md", false},
+		{"/site/docs/a.md", false},
+		{"/site/.sheaf/serve/x.html", true},
+		{"/site/.git/index", true},
+		{"/site/docs/.a.md.swp", true},
+		{"/site/docs/a.md~", true},
+	}
+	for _, tt := range tests {
+		if got := ignored("/site", tt.name); got != tt.wantIgnored {
+			t.Errorf("ignored(%s) = %v, want %v", tt.name, got, tt.wantIgnored)
 		}
 	}
 }
