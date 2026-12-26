@@ -140,7 +140,7 @@ func (r *Renderer) loadConfig() (string, error) {
 	}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err = os.WriteFile(path, []byte(config), 0o644); err != nil {
+		if err = writeAtomic(path, []byte(config)); err != nil {
 			return "", err
 		}
 		b = []byte(config)
@@ -149,6 +149,27 @@ func (r *Renderer) loadConfig() (string, error) {
 	}
 	r.config = b
 	return path, nil
+}
+
+// writeAtomic writes data to a temporary file next to path and renames it
+// into place, so a reader never sees half a file.
+func writeAtomic(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(f.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 // cacheKey hashes length-prefixed fields, so no two inputs share a key.
