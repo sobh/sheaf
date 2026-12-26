@@ -790,3 +790,43 @@ func TestDraftsAndBadPagesStayOutOfEveryOutput(t *testing.T) {
 		t.Errorf("a-z.html lacks the real pages:\n%s", az)
 	}
 }
+
+func TestMermaidDiagrams(t *testing.T) {
+	dir := t.TempDir()
+	mmdc := filepath.Join(dir, "mmdc")
+	script := "#!/bin/sh\n[ \"$1\" = --version ] && { echo 1; exit 0; }\n" +
+		"while [ $# -gt 0 ]; do [ \"$1\" = -o ] && out=$2; shift; done\nprintf '<svg>ok</svg>' >\"$out\"\n"
+	if err := os.WriteFile(mmdc, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	root := writeSite(t, map[string]string{
+		"sheaf.toml": "[mermaid]\ncommand = \"" + mmdc + "\"\n",
+		"index.md":   "# Home\n\n```mermaid\ngraph TD; a-->b\n```\n",
+	})
+	out := filepath.Join(t.TempDir(), "public")
+	res, err := Run(Options{Root: root, Out: out, Write: true})
+	if err != nil || res.Problems.Errors() != 0 {
+		t.Fatalf("err=%v problems=%v", err, res.Problems.List)
+	}
+	html, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(html), "<figure class=\"diagram\">\n<svg>ok</svg>") {
+		t.Errorf("index.html has no diagram:\n%s", html)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(root, ".sheaf", "cache")); len(entries) != 1 {
+		t.Errorf("cache entries = %d, want 1", len(entries))
+	}
+}
+
+func TestMermaidOffWithEmptyCommand(t *testing.T) {
+	root := writeSite(t, map[string]string{
+		"sheaf.toml": "[mermaid]\ncommand = \"\"\n",
+		"index.md":   "# Home\n\n```mermaid\ngraph TD; a-->b\n```\n",
+	})
+	res, err := Run(Options{Root: root, Out: filepath.Join(t.TempDir(), "public")})
+	if err != nil || len(res.Problems.List) != 0 {
+		t.Fatalf("err=%v problems=%v", err, res.Problems.List)
+	}
+}

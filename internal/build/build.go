@@ -19,6 +19,7 @@ import (
 	"github.com/sobh/sheaf/internal/links"
 	"github.com/sobh/sheaf/internal/load"
 	"github.com/sobh/sheaf/internal/markdown"
+	"github.com/sobh/sheaf/internal/mermaid"
 	"github.com/sobh/sheaf/internal/nav"
 	"github.com/sobh/sheaf/internal/output"
 	"github.com/sobh/sheaf/internal/render"
@@ -101,6 +102,9 @@ func Run(opt Options) (*Result, error) {
 	md := markdown.New()
 	for _, p := range pages {
 		markdown.Parse(md, p)
+	}
+	if cfg.Mermaid.Command != "" {
+		mermaid.New(cfg.Mermaid.Command, filepath.Join(root, ".sheaf", "cache")).Pages(pages, ps)
 	}
 	resolver := links.New(root, pages)
 	for _, p := range pages {

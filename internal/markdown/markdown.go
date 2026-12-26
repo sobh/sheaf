@@ -41,7 +41,10 @@ func New() goldmark.Markdown {
 			// Raw HTML (<kbd>, <br>) passes through: the content is the site
 			// owner's own writing, as on GitHub and Docusaurus
 			html.WithUnsafe(),
-			renderer.WithNodeRenderers(util.Prioritized(calloutRenderer{}, 100)),
+			renderer.WithNodeRenderers(
+				util.Prioritized(calloutRenderer{}, 100),
+				util.Prioritized(diagramRenderer{}, 100),
+			),
 		),
 	)
 }
