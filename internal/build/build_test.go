@@ -547,6 +547,8 @@ func TestBadURLIsAnError(t *testing.T) {
 		{"https://example.org/?a=1", `sheaf.toml: url "https://example.org/?a=1": must not have a query`},
 		{"https://example.org/#top", `sheaf.toml: url "https://example.org/#top": must not have a fragment`},
 		{"https://exa mple.org/", `sheaf.toml: url "https://exa mple.org/": not a valid URL`},
+		{"https://user@example.org/", `sheaf.toml: url "https://user@example.org/": must not have a user name or password`},
+		{"https://user:pw@example.org/", `sheaf.toml: url "https://user:pw@example.org/": must not have a user name or password`},
 	} {
 		_, _, err := buildSite(t, map[string]string{
 			"sheaf.toml": "url = " + strconv.Quote(c.url) + "\n",
@@ -628,5 +630,163 @@ func TestSitemapSkipsPageLostToClash(t *testing.T) {
 	}
 	if got := problems(res); len(got) != 1 {
 		t.Fatalf("problems = %v", got)
+	}
+}
+
+func readOut(t *testing.T, out, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestStaticReplacesSitemapAndRobots(t *testing.T) {
+	res, out, err := buildSite(t, map[string]string{
+		"sheaf.toml":         "url = \"https://x.org/\"\n",
+		"index.md":           "# Home\n",
+		"static/sitemap.xml": "mine-sitemap",
+		"static/robots.txt":  "mine-robots",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problems(res); len(got) != 0 {
+		t.Fatalf("problems = %v", got)
+	}
+	if got := readOut(t, out, "sitemap.xml"); got != "mine-sitemap" {
+		t.Errorf("sitemap.xml = %q", got)
+	}
+	if got := readOut(t, out, "robots.txt"); got != "mine-robots" {
+		t.Errorf("robots.txt = %q", got)
+	}
+}
+
+func TestRobotsOnlyAtTheHostRoot(t *testing.T) {
+	for _, c := range []struct {
+		url        string
+		robots     bool
+		sitemapURL string
+	}{
+		{"https://x.org", true, "https://x.org/sitemap.xml"},
+		{"https://x.org/", true, "https://x.org/sitemap.xml"},
+		{"https://x.org/notes", false, "https://x.org/notes/a.html"},
+		{"https://x.org/notes/", false, "https://x.org/notes/a.html"},
+	} {
+		res, out, err := buildSite(t, map[string]string{
+			"sheaf.toml": "url = " + strconv.Quote(c.url) + "\n",
+			"index.md":   "# Home\n",
+			"a.md":       "# A\n",
+		}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := problems(res); len(got) != 0 {
+			t.Fatalf("%s: problems = %v", c.url, got)
+		}
+		_, err = os.Stat(filepath.Join(out, "robots.txt"))
+		if c.robots != (err == nil) {
+			t.Errorf("%s: robots.txt written = %v, want %v", c.url, err == nil, c.robots)
+		}
+		if c.robots {
+			if r := readOut(t, out, "robots.txt"); !strings.Contains(r, "Sitemap: "+c.sitemapURL) {
+				t.Errorf("%s: robots.txt = %q", c.url, r)
+			}
+		}
+		if sm := readOut(t, out, "sitemap.xml"); !strings.Contains(sm, "<loc>"+c.sitemapURL[:strings.LastIndex(c.sitemapURL, "/")+1]+"</loc>") {
+			t.Errorf("%s: sitemap.xml = %q", c.url, sm)
+		}
+	}
+}
+
+func TestURLPathIsEscapedEverywhere(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"sheaf.toml": "url = \"https://x.org/my notes\"\n",
+		"index.md":   "# Home\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sm := readOut(t, out, "sitemap.xml"); !strings.Contains(sm, "<loc>https://x.org/my%20notes/</loc>") {
+		t.Errorf("sitemap.xml = %q", sm)
+	}
+	if page := readOut(t, out, "index.html"); !strings.Contains(page, `<link rel="canonical" href="https://x.org/my%20notes/">`) {
+		t.Errorf("index.html lacks an escaped canonical")
+	}
+	if _, err := os.Stat(filepath.Join(out, "robots.txt")); err == nil {
+		t.Error("robots.txt written under a subpath")
+	}
+	// at the host root the robots.txt sitemap line is escaped like the rest
+	_, out, err = buildSite(t, map[string]string{
+		"sheaf.toml": "url = \"https://x.org\"\n",
+		"index.md":   "# Home\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := readOut(t, out, "robots.txt"); !strings.Contains(r, "Sitemap: https://x.org/sitemap.xml\n") {
+		t.Errorf("robots.txt = %q", r)
+	}
+}
+
+// TestDraftsAndBadPagesStayOutOfEveryOutput pins that the stages agree: a
+// draft or a page that failed to load is in no tag, A–Z or sitemap output.
+func TestDraftsAndBadPagesStayOutOfEveryOutput(t *testing.T) {
+	files := map[string]string{
+		"sheaf.toml":        "url = \"https://x.org/\"\n",
+		"index.md":          "# Home\n",
+		"notes/index.md":    "---\ndraft: true\ntags: [secret]\n---\n# Secret Notes\n",
+		"notes/child.md":    "# Child Page\n",
+		"draft.md":          "---\ndraft: true\n---\n# Draft Leaf\n",
+		"bad.md":            "---\ntitle: [\n---\n# Broken Page\n",
+		"kept.md":           "---\ntags: [Visible]\n---\n# Kept\n",
+		"notes/unsaid.md":   "---\ndraft: true\n---\n# Unsaid\n",
+		"notes/nested.md":   "# Nested\n",
+		"notes/deeper/x.md": "# Deep\n",
+	}
+	// check mode: only the bad page fails; the drafts are not pages
+	res, _, err := buildSite(t, files, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problems(res); len(got) != 1 || !strings.HasPrefix(got[0], "bad.md:2: front matter:") {
+		t.Errorf("check problems = %v", got)
+	}
+	if res.FailedPages != 1 || res.Pages != 6 {
+		t.Errorf("check: pages = %d, failed = %d; want 6, 1", res.Pages, res.FailedPages)
+	}
+	// write mode, without the bad page
+	delete(files, "bad.md")
+	res, out, err := buildSite(t, files, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problems(res); len(got) != 0 {
+		t.Fatalf("problems = %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(out, "tags", "secret.html")); !os.IsNotExist(err) {
+		t.Error("tags/secret.html written for a draft's tag")
+	}
+	for _, name := range []string{"notes/child.html", "notes/nested.html", "notes/deeper/x.html", "kept.html", "index.html"} {
+		if strings.Contains(readOut(t, out, name), "secret") {
+			t.Errorf("%s links the draft's tag", name)
+		}
+	}
+	for _, name := range []string{"draft.html", "notes/index.html", "notes/unsaid.html", "bad.html"} {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(name))); !os.IsNotExist(err) {
+			t.Errorf("%s written", name)
+		}
+	}
+	for _, name := range []string{"a-z.html", "tags.html", "tags/visible.html", "sitemap.xml"} {
+		got := readOut(t, out, name)
+		for _, bad := range []string{"Secret", "secret", "Draft Leaf", "draft.html", "Broken", "bad.html", "Unsaid", "notes/index.html"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("%s mentions %q:\n%s", name, bad, got)
+			}
+		}
+	}
+	if az := readOut(t, out, "a-z.html"); !strings.Contains(az, "Child Page") || !strings.Contains(az, "Kept") {
+		t.Errorf("a-z.html lacks the real pages:\n%s", az)
 	}
 }

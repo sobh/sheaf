@@ -97,7 +97,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, p)
 	}
 	if res.FailedPages > 0 {
-		fmt.Fprintf(stderr, "%s failed, %d built\n", plural(res.FailedPages, "page"), res.Pages-res.FailedPages)
+		done := "built"
+		if cmd == "check" {
+			done = "checked"
+		}
+		fmt.Fprintf(stderr, "%s failed, %d %s\n", plural(res.FailedPages, "page"), res.Pages-res.FailedPages, done)
 		return 1
 	}
 	if n := res.Problems.Errors(); n > 0 {

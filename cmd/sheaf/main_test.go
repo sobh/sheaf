@@ -39,7 +39,7 @@ func TestCheckReportsProblems(t *testing.T) {
 	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	want := filepath.Join(root, "index.md") + ":3: link to nope.md: no such page\n1 page failed, 0 built\n"
+	want := filepath.Join(root, "index.md") + ":3: link to nope.md: no such page\n1 page failed, 0 checked\n"
 	if stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
@@ -140,7 +140,7 @@ func TestFailedPlural(t *testing.T) {
 	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	if !strings.HasSuffix(stderr.String(), "2 pages failed, 0 built\n") {
+	if !strings.HasSuffix(stderr.String(), "2 pages failed, 0 checked\n") {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 }
@@ -169,7 +169,7 @@ func TestOneBadPageOneGood(t *testing.T) {
 	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	if !strings.HasSuffix(stderr.String(), "1 page failed, 1 built\n") {
+	if !strings.HasSuffix(stderr.String(), "1 page failed, 1 checked\n") {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 }
@@ -186,5 +186,19 @@ func TestBuiltInThemeClashIsReportedAtTheSitePath(t *testing.T) {
 	want := filepath.Join(root, "style.css") + ": style.css is also made by the built-in theme\n1 error found, nothing written\n"
 	if stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
+	}
+}
+
+func TestBuildFailureSaysBuilt(t *testing.T) {
+	root := site(t, map[string]string{
+		"index.md": "# Home\n",
+		"bad.md":   "# Bad\n\n[x](nope.md)\n",
+	})
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"build", root}, &stdout, &stderr); code != 1 {
+		t.Fatalf("code %d, want 1", code)
+	}
+	if !strings.HasSuffix(stderr.String(), "1 page failed, 1 built\n") {
+		t.Errorf("stderr = %q", stderr.String())
 	}
 }

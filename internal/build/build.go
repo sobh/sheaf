@@ -79,6 +79,7 @@ func Run(opt Options) (*Result, error) {
 	if err := checkURL(cfg.URL); err != nil {
 		return nil, fmt.Errorf("%s: url %q: %w", config.File, cfg.URL, err)
 	}
+	base, rootURL := siteBase(cfg.URL)
 	res := &Result{}
 	ps := &res.Problems
 
@@ -122,7 +123,7 @@ func Run(opt Options) (*Result, error) {
 		title = filepath.Base(root) // no config title and no home page
 	}
 	themeDir := filepath.Join(root, "theme")
-	r, err := render.New(theme.Site(themeDir), tree, render.Site{Title: title, URL: cfg.URL, Tags: len(tagIndex) > 0})
+	r, err := render.New(theme.Site(themeDir), tree, render.Site{Title: title, URL: base, Tags: len(tagIndex) > 0})
 	if err != nil {
 		return nil, fmt.Errorf("theme: %w", err)
 	}
@@ -190,7 +191,7 @@ func Run(opt Options) (*Result, error) {
 			outs = append(outs, g.Page.Out)
 		}
 	}
-	if cfg.URL != "" {
+	if base != "" {
 		// the home page first, then the rest in order
 		slices.SortFunc(outs, func(a, b string) int {
 			if (a == "index.html") != (b == "index.html") {
@@ -201,8 +202,15 @@ func Run(opt Options) (*Result, error) {
 			}
 			return strings.Compare(a, b)
 		})
-		add(output.File{Path: "sitemap.xml", Data: sitemap.Sitemap(cfg.URL, outs)}, "", "sheaf's sitemap")
-		add(output.File{Path: "robots.txt", Data: sitemap.Robots(cfg.URL)}, "", "sheaf's robots.txt")
+		// A file of the same name in static/ replaces sheaf's own. Crawlers
+		// read robots.txt only at the host root, so a site under a path
+		// gets no robots.txt.
+		if !inStatic(root, "sitemap.xml") {
+			add(output.File{Path: "sitemap.xml", Data: sitemap.Sitemap(base, outs)}, "", "sheaf's sitemap")
+		}
+		if rootURL && !inStatic(root, "robots.txt") {
+			add(output.File{Path: "robots.txt", Data: sitemap.Robots(base)}, "", "sheaf's robots.txt")
+		}
 	}
 	for _, a := range slices.Sorted(maps.Keys(resolver.Assets)) {
 		add(output.File{Path: a, From: filepath.Join(root, filepath.FromSlash(a))}, a, "")
@@ -250,6 +258,8 @@ func checkURL(raw string) error {
 		return errors.New("not a valid URL")
 	case u.Scheme != "http" && u.Scheme != "https":
 		return errors.New("must start with http:// or https://")
+	case u.User != nil:
+		return errors.New("must not have a user name or password")
 	case u.Host == "" || u.Hostname() == "":
 		return errors.New("has no host")
 	case u.RawQuery != "" || u.ForceQuery:
@@ -258,6 +268,30 @@ func checkURL(raw string) error {
 		return errors.New("must not have a fragment")
 	}
 	return nil
+}
+
+// siteBase is the site's address as every output uses it: scheme, host and
+// escaped path, with a trailing slash. rootURL says the path is "/". Both are
+// "" and false without a url. The url must have passed checkURL.
+func siteBase(raw string) (base string, rootURL bool) {
+	if raw == "" {
+		return "", false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", false
+	}
+	base = u.Scheme + "://" + u.Host + u.EscapedPath()
+	if !strings.HasSuffix(base, "/") {
+		base += "/"
+	}
+	return base, u.Path == "" || u.Path == "/"
+}
+
+// inStatic reports whether the site's static/ folder holds a file at name.
+func inStatic(root, name string) bool {
+	info, err := os.Stat(filepath.Join(root, "static", name))
+	return err == nil && !info.IsDir()
 }
 
 // hasSection reports whether the tree has the top-level folder name.
