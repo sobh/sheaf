@@ -21,10 +21,12 @@ import (
 	"github.com/fsnotify/fsnotify"
 
 	"github.com/sobh/sheaf/internal/build"
+	"github.com/sobh/sheaf/internal/output"
+	"github.com/sobh/sheaf/internal/report"
 )
 
-// Out is where serve builds, under the root (hidden, so never a page).
-func Out(root string) string { return filepath.Join(root, ".sheaf", "serve") }
+// outDir is where serve builds, under the root (hidden, so never a page).
+func outDir(root string) string { return filepath.Join(root, ".sheaf", "serve") }
 
 // debounce gathers the events of one save (editors write several).
 const debounce = 150 * time.Millisecond
@@ -41,7 +43,7 @@ func Serve(ctx context.Context, ln net.Listener, root string, log io.Writer) err
 	if !info.IsDir() {
 		return fmt.Errorf("%s is not a folder", root)
 	}
-	out := Out(root)
+	out := outDir(root)
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		return err
@@ -135,17 +137,12 @@ func rebuild(mu *sync.RWMutex, root, out string, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range res.Problems.Sorted() {
-		if p.File != "" {
-			p.File = filepath.Join(root, filepath.FromSlash(p.File))
-		}
-		fmt.Fprintln(log, p)
-	}
+	report.Problems(log, root, &res.Problems)
 	if res.Problems.Errors() > 0 {
 		fmt.Fprintln(log, "not rebuilt; still serving the last good build")
 		return nil
 	}
-	fmt.Fprintf(log, "built %d pages in %s\n", res.Pages, time.Since(start).Round(time.Millisecond))
+	fmt.Fprintf(log, "built %s in %s\n", report.Plural(res.Pages, "page"), time.Since(start).Round(time.Millisecond))
 	return nil
 }
 
@@ -164,6 +161,9 @@ func watchTree(w *fsnotify.Watcher, dir string) error {
 		}
 		if p != dir && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
 			return filepath.SkipDir
+		}
+		if _, err := os.Stat(filepath.Join(p, output.Marker)); err == nil {
+			return filepath.SkipDir // a previous build, never source
 		}
 		if err := w.Add(p); err != nil {
 			return fmt.Errorf("watch %s: %w (on BSD and macOS, raise the open files limit: ulimit -n)", p, err)

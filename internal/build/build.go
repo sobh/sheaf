@@ -64,14 +64,11 @@ func Run(opt Options) (*Result, error) {
 			}
 		}
 	}
-	// A build skips its output folder. A check skips it only when it is a
-	// previous build, so pages that a build would load are checked too.
+	// A build skips its output folder even before it has a marker. A
+	// folder with a marker is never source, whatever skips it.
 	var skip []string
-	if out != "" {
-		_, err := os.Stat(filepath.Join(out, output.Marker))
-		if opt.Write || err == nil {
-			skip = []string{out}
-		}
+	if out != "" && opt.Write {
+		skip = []string{out}
 	}
 	cfg, err := config.Load(root)
 	if err != nil {

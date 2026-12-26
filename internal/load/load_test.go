@@ -235,8 +235,8 @@ func TestPagesFoundCountsFailedButNotDrafts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pages) != 1 || found != 2 || ps.FailedFiles() != 1 {
-		t.Errorf("pages=%d found=%d failed=%d, want 1, 2, 1", len(pages), found, ps.FailedFiles())
+	if len(pages) != 1 || found != 2 || ps.Errors() != 1 {
+		t.Errorf("pages=%d found=%d errors=%d, want 1, 2, 1", len(pages), found, ps.Errors())
 	}
 }
 
@@ -256,5 +256,30 @@ func TestSingleStringTag(t *testing.T) {
 	}
 	if _, ok := Parse("a.md", []byte("---\ntags: {a: b}\n---\n"), &ps); ok {
 		t.Error("a map for tags was accepted")
+	}
+}
+
+func TestPagesSkipsFolderWithOutputMarker(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"index.md":               "# Home\n",
+		"public/old.md":          "# Old build\n",
+		"public/.sheaf-build":    "",
+		"elsewhere/deep/x.md":    "# Other output\n",
+		"elsewhere/.sheaf-build": "",
+		"plain/p.md":             "# Plain\n",
+	})
+	var ps site.Problems
+	pages, found, err := Pages(root, nil, nil, &ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range pages {
+		got = append(got, p.Src)
+	}
+	sort.Strings(got)
+	if strings.Join(got, " ") != "index.md plain/p.md" || found != 2 {
+		t.Errorf("pages = %v, found %d; want index.md plain/p.md", got, found)
 	}
 }

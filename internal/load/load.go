@@ -15,6 +15,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/sobh/sheaf/internal/output"
 	"github.com/sobh/sheaf/internal/site"
 )
 
@@ -23,7 +24,8 @@ var reserved = map[string]bool{"theme": true, "static": true}
 
 // Pages reads every page under root, skipping hidden folders, node_modules,
 // the reserved folders, the folders in skip (absolute paths, such as the
-// output), the exclude globs, and drafts. It also returns how many Markdown
+// output), folders holding sheaf's output marker (a previous build), the
+// exclude globs, and drafts. It also returns how many Markdown
 // files it found, counting the ones that failed to read or parse but not
 // drafts, so a caller can tell how many pages the site has.
 func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*site.Page, int, error) {
@@ -96,7 +98,8 @@ func skipDir(abs, rel, name string, skip []string) bool {
 			return true
 		}
 	}
-	return false
+	_, err := os.Stat(filepath.Join(abs, output.Marker))
+	return err == nil
 }
 
 // excluded reports whether rel, or a folder above it, matches a glob.

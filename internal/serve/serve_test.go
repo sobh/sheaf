@@ -10,10 +10,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
+
+	"github.com/sobh/sheaf/internal/output"
 )
 
 type syncBuffer struct {
@@ -284,5 +289,38 @@ func TestIgnored(t *testing.T) {
 		if got := ignored("/site", tt.name); got != tt.wantIgnored {
 			t.Errorf("ignored(%s) = %v, want %v", tt.name, got, tt.wantIgnored)
 		}
+	}
+}
+
+func TestMarkedFolderIsNeitherSourceNorWatched(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "sheaf.toml", "[mermaid]\ncommand = \"\"\n")
+	writeFile(t, root, "index.md", "# Home\n")
+	writeFile(t, root, "public/old.md", "# Old\n")
+	writeFile(t, root, "public/"+output.Marker, "")
+	writeFile(t, root, "docs/a.md", "# A\n")
+
+	_, log := start(t, root)
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(log.String(), "built ") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(log.String(), "built 2 pages ") {
+		t.Errorf("want only the 2 real pages built; log:\n%s", log.String())
+	}
+
+	w, err := fsnotify.NewWatcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if err := watchTree(w, root); err != nil {
+		t.Fatal(err)
+	}
+	list := w.WatchList()
+	sort.Strings(list)
+	want := []string{root, filepath.Join(root, "docs")}
+	if strings.Join(list, "|") != strings.Join(want, "|") {
+		t.Errorf("watching %v, want %v", list, want)
 	}
 }
