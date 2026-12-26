@@ -103,7 +103,9 @@ func Run(opt Options) (*Result, error) {
 	for _, p := range pages {
 		markdown.Parse(md, p)
 	}
-	if cfg.Mermaid.Command != "" {
+	// A check writes nothing, not even the diagram cache, so it skips
+	// rendering; diagram problems are only warnings, so it loses no errors.
+	if cfg.Mermaid.Command != "" && opt.Write {
 		mermaid.New(cfg.Mermaid.Command, filepath.Join(root, ".sheaf", "cache")).Pages(pages, ps)
 	}
 	resolver := links.New(root, pages)

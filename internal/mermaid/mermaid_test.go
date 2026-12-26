@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sobh/sheaf/internal/markdown"
 	"github.com/sobh/sheaf/internal/site"
@@ -24,11 +25,15 @@ while [ $# -gt 0 ]; do
 	-i) in=$2; shift ;;
 	-o) out=$2; shift ;;
 	-I) id=$2; shift ;;
+	-c) cfg=$2; shift ;;
 	esac
 	shift
 done
 echo render >>"` + log + `"
+[ -n "$cfg" ] && cat "$cfg" >>"` + log + `"
 if grep -q fail "$in"; then echo "Parse error on line 1" >&2; echo more >&2; exit 1; fi
+if grep -q nosvg "$in"; then echo "<html>oops</html>" >"$out"; exit 0; fi
+if grep -q slow "$in"; then exec sleep 5; fi
 printf '<svg id="%s">fake</svg>' "$id" >"$out"
 `
 	if err := os.WriteFile(command, []byte(script), 0o755); err != nil {
@@ -118,5 +123,119 @@ func TestOtherCodeBlocksUntouched(t *testing.T) {
 	New(command, t.TempDir()).Pages([]*site.Page{p}, &ps)
 	if calls(t, log) != 0 || !strings.Contains(render(t, p), "chroma") {
 		t.Error("only mermaid blocks are rendered")
+	}
+}
+
+func TestOnlyCacheFilesRemain(t *testing.T) {
+	command, _ := fakeMmdc(t)
+	cache := t.TempDir()
+	var ps site.Problems
+	bad := page(t, "```mermaid\ngraph fail\n```\n")
+	good := page(t, "```mermaid\ngraph ok\n```\n")
+	r := New(command, cache)
+	r.Pages([]*site.Page{bad, good}, &ps)
+	entries, _ := os.ReadDir(cache)
+	svgs := 0
+	for _, e := range entries {
+		switch {
+		case e.Name() == "sheaf-mermaid.json":
+		case strings.HasSuffix(e.Name(), ".svg") && strings.Count(e.Name(), ".") == 1:
+			svgs++
+		default:
+			t.Errorf("unexpected file %s in the cache", e.Name())
+		}
+	}
+	if svgs != 1 {
+		t.Errorf("svg cache files = %d, want 1", svgs)
+	}
+}
+
+func TestStrictConfigIsPassed(t *testing.T) {
+	command, log := fakeMmdc(t)
+	cache := t.TempDir()
+	var ps site.Problems
+	New(command, cache).Pages([]*site.Page{page(t, "```mermaid\ngraph ok\n```\n")}, &ps)
+	b, _ := os.ReadFile(log)
+	if !strings.Contains(string(b), `"securityLevel":"strict"`) {
+		t.Errorf("config not passed to mmdc: %q", b)
+	}
+	// Changing the config changes the cache key
+	if err := os.WriteFile(filepath.Join(cache, "sheaf-mermaid.json"), []byte(`{"securityLevel":"loose"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	New(command, cache).Pages([]*site.Page{page(t, "```mermaid\ngraph ok\n```\n")}, &ps)
+	if n := calls(t, log); n != 2 {
+		t.Errorf("rendered %d times, want 2 (config is in the key)", n)
+	}
+}
+
+func TestNonSVGOutputIsRejectedAndNotCached(t *testing.T) {
+	command, _ := fakeMmdc(t)
+	cache := t.TempDir()
+	var ps site.Problems
+	p := page(t, "```mermaid\ngraph nosvg\n```\n")
+	New(command, cache).Pages([]*site.Page{p}, &ps)
+	if len(ps.List) != 1 || !strings.Contains(ps.List[0].Msg, "did not produce SVG") {
+		t.Errorf("problems = %v", ps.List)
+	}
+	if entries, _ := os.ReadDir(cache); len(entries) != 1 {
+		t.Errorf("cache has %d entries, want only the config", len(entries))
+	}
+}
+
+func TestIsSVG(t *testing.T) {
+	for in, want := range map[string]bool{
+		"<svg></svg>":                       true,
+		"\n <?xml version=\"1.0\"?>\n<svg>": true,
+		"<html>":                            false,
+		"":                                  false,
+		"<?xml version=\"1.0\"?>":           false,
+	} {
+		if got := isSVG([]byte(in)); got != want {
+			t.Errorf("isSVG(%q) = %v", in, got)
+		}
+	}
+}
+
+func TestRenderTimeout(t *testing.T) {
+	command, _ := fakeMmdc(t)
+	old := renderTimeout
+	renderTimeout = 200 * time.Millisecond
+	defer func() { renderTimeout = old }()
+	var ps site.Problems
+	p := page(t, "```mermaid\ngraph slow\n```\n")
+	New(command, t.TempDir()).Pages([]*site.Page{p}, &ps)
+	if len(ps.List) != 1 || !strings.Contains(ps.List[0].Msg, "timed out after 200ms") {
+		t.Errorf("problems = %v", ps.List)
+	}
+}
+
+func TestCannotRunIsNotNotFound(t *testing.T) {
+	dir := t.TempDir()
+	command := filepath.Join(dir, "mmdc")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\n"), 0o644); err != nil { // not executable
+		t.Fatal(err)
+	}
+	var ps site.Problems
+	p := page(t, "```mermaid\ngraph A\n```\n")
+	New(command, t.TempDir()).Pages([]*site.Page{p}, &ps)
+	if len(ps.List) != 1 || !strings.Contains(ps.List[0].Msg, "cannot run "+command) || strings.Contains(ps.List[0].Msg, "not found") {
+		t.Errorf("problems = %v", ps.List)
+	}
+}
+
+func TestEmptyBlockIsSkippedWithWarning(t *testing.T) {
+	command, log := fakeMmdc(t)
+	var ps site.Problems
+	p := page(t, "```mermaid\n```\n")
+	New(command, t.TempDir()).Pages([]*site.Page{p}, &ps)
+	if len(ps.List) != 1 || !strings.Contains(ps.List[0].Msg, "empty") || calls(t, log) != 0 {
+		t.Errorf("problems = %v", ps.List)
+	}
+}
+
+func TestCacheKeyIsLengthPrefixed(t *testing.T) {
+	if cacheKey([]byte("ab"), []byte("c")) == cacheKey([]byte("a"), []byte("bc")) {
+		t.Error("fields run together")
 	}
 }

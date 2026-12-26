@@ -815,8 +815,9 @@ func TestMermaidDiagrams(t *testing.T) {
 	if !strings.Contains(string(html), "<figure class=\"diagram\">\n<svg>ok</svg>") {
 		t.Errorf("index.html has no diagram:\n%s", html)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(root, ".sheaf", "cache")); len(entries) != 1 {
-		t.Errorf("cache entries = %d, want 1", len(entries))
+	svgs, _ := filepath.Glob(filepath.Join(root, ".sheaf", "cache", "*.svg"))
+	if len(svgs) != 1 {
+		t.Errorf("cached SVGs = %d, want 1", len(svgs))
 	}
 }
 
@@ -828,5 +829,27 @@ func TestMermaidOffWithEmptyCommand(t *testing.T) {
 	res, err := Run(Options{Root: root, Out: filepath.Join(t.TempDir(), "public")})
 	if err != nil || len(res.Problems.List) != 0 {
 		t.Fatalf("err=%v problems=%v", err, res.Problems.List)
+	}
+}
+
+func TestCheckDoesNotRenderDiagrams(t *testing.T) {
+	dir := t.TempDir()
+	mmdc := filepath.Join(dir, "mmdc")
+	if err := os.WriteFile(mmdc, []byte("#!/bin/sh\necho x >\""+filepath.Join(dir, "ran")+"\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	root := writeSite(t, map[string]string{
+		"sheaf.toml": "[mermaid]\ncommand = \"" + mmdc + "\"\n",
+		"index.md":   "# Home\n\n```mermaid\ngraph TD; a-->b\n```\n",
+	})
+	res, err := Run(Options{Root: root, Out: filepath.Join(t.TempDir(), "public")})
+	if err != nil || res.Problems.Errors() != 0 {
+		t.Fatalf("err=%v problems=%v", err, res.Problems.List)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".sheaf")); !os.IsNotExist(err) {
+		t.Errorf("check created .sheaf: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(err) {
+		t.Error("check ran the diagram command")
 	}
 }
