@@ -2,10 +2,15 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
+
+	"github.com/sobh/sheaf/internal/theme"
 )
 
 func site(t *testing.T, files map[string]string) string {
@@ -209,7 +214,19 @@ func TestTheme(t *testing.T) {
 	if code := run([]string{"theme", root}, &stdout, &stderr); code != 0 {
 		t.Fatalf("code %d, stderr %s", code, stderr.String())
 	}
-	want := "copied 5 files to " + filepath.Join(root, "theme") + ": colors.css, highlight.css, page.html, sheaf.js, style.css\n"
+	// the built-in theme's files, sorted by path
+	var names []string
+	_ = fs.WalkDir(theme.Files(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			names = append(names, p)
+		}
+		return err
+	})
+	sort.Strings(names)
+	if len(names) == 0 {
+		t.Fatal("the built-in theme has no files")
+	}
+	want := fmt.Sprintf("copied %d files to %s: %s\n", len(names), filepath.Join(root, "theme"), strings.Join(names, ", "))
 	if stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}

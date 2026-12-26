@@ -325,3 +325,15 @@ td {
 		}
 	}
 }
+
+/* Diagrams rendered at build time (Mermaid): scroll rather than overflow */
+.diagram {
+	overflow-x: auto;
+	text-align: center;
+	margin: 1rem 0;
+}
+
+.diagram svg {
+	max-width: 100%;
+	height: auto;
+}

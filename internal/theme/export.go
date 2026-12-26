@@ -12,10 +12,14 @@ import (
 
 // Export copies the built-in theme files into dir (a site's theme/ folder)
 // to start customising them, and returns their names. It never overwrites:
-// if any of the files is already there, it copies nothing.
+// if any of the files is already there, it copies nothing. If a copy fails
+// part way, the files it created are removed again.
 func Export(dir string) ([]string, error) {
-	var names []string
-	err := fs.WalkDir(Files(), ".", func(p string, d fs.DirEntry, err error) error {
+	return export(dir, Files())
+}
+
+func export(dir string, fsys fs.FS) (names []string, err error) {
+	err = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			names = append(names, p)
 		}
@@ -36,20 +40,37 @@ func Export(dir string) ([]string, error) {
 	if len(existing) > 0 {
 		return nil, fmt.Errorf("%s already has %s; nothing copied", dir, strings.Join(existing, ", "))
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
+	var created []string // the files this call made
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, f := range slices.Backward(created) {
+			os.Remove(f)
+			// and the folders it made for them, if now empty
+			for d := filepath.Dir(f); d != dir && d != filepath.Dir(d); d = filepath.Dir(d) {
+				if os.Remove(d) != nil {
+					break
+				}
+			}
+		}
+		names = nil
+	}()
 	for _, n := range names {
-		data, err := fs.ReadFile(Files(), n)
+		data, err := fs.ReadFile(fsys, n)
 		if err != nil {
 			return nil, err
 		}
 		dst := filepath.Join(dir, filepath.FromSlash(n))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return nil, err
+		}
 		// O_EXCL: a file that appeared since the check is not overwritten
 		f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err != nil {
 			return nil, err
 		}
+		created = append(created, dst)
 		if _, err := f.Write(data); err != nil {
 			f.Close()
 			return nil, err

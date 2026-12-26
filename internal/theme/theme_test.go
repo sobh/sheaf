@@ -1,14 +1,17 @@
 package theme
 
 import (
+	"errors"
 	"html/template"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestBuiltInFiles(t *testing.T) {
@@ -256,9 +259,39 @@ func TestThemeColorMatchesBackground(t *testing.T) {
 	}
 }
 
+func TestScriptIsScopedAndValid(t *testing.T) {
+	js := builtIn(t, "sheaf.js")
+	// the first line of code (after // comments) opens the IIFE, so nothing
+	// is bound at the top level
+	for _, line := range strings.Split(js, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "//") {
+			continue
+		}
+		if !strings.HasPrefix(line, "(() =>") {
+			t.Errorf("first code line = %q, want the script wrapped in (() => { ... })();", line)
+		}
+		break
+	}
+	if !strings.HasSuffix(strings.TrimSpace(js), "})();") {
+		t.Error("sheaf.js does not end by calling the IIFE")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not on PATH")
+	}
+	file := filepath.Join(t.TempDir(), "sheaf.js")
+	if err := os.WriteFile(file, []byte(js), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(node, "--check", file).CombinedOutput(); err != nil {
+		t.Errorf("node --check: %v\n%s", err, out)
+	}
+}
+
 func TestScriptIsOptional(t *testing.T) {
 	js := builtIn(t, "sheaf.js")
-	for _, want := range []string{"--menu", "localStorage", "PagefindUI", "try {"} {
+	for _, want := range []string{"--menu", "localStorage", "PagefindUI", "bundlePath", "matchMedia", "try {"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("sheaf.js lacks %s", want)
 		}
@@ -297,5 +330,58 @@ func TestExportNeverOverwrites(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	if string(got) != "mine" || len(entries) != 1 {
 		t.Errorf("Export changed the folder: colors.css=%q entries=%d", got, len(entries))
+	}
+}
+
+// failingFS is a theme whose file "z.css" can't be read.
+type failingFS struct{ fstest.MapFS }
+
+func (f failingFS) Open(name string) (fs.File, error) {
+	if name == "z.css" {
+		return nil, errors.New("boom")
+	}
+	return f.MapFS.Open(name)
+}
+
+func (f failingFS) ReadFile(name string) ([]byte, error) {
+	if name == "z.css" {
+		return nil, errors.New("boom")
+	}
+	return f.MapFS.ReadFile(name)
+}
+
+func TestExportRemovesWhatItCreatedOnFailure(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "theme")
+	fsys := failingFS{fstest.MapFS{
+		"a.css":     {Data: []byte("a")},
+		"sub/b.css": {Data: []byte("b")},
+		"z.css":     {Data: []byte("z")},
+	}}
+	if names, err := export(dir, fsys); err == nil || names != nil {
+		t.Fatalf("names=%v err=%v, want an error", names, err)
+	}
+	var left []string
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			left = append(left, p)
+		}
+		return nil
+	})
+	if len(left) != 0 {
+		t.Errorf("files left behind: %v", left)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sub")); !os.IsNotExist(err) {
+		t.Errorf("empty sub folder left behind: %v", err)
+	}
+}
+
+func TestExportCreatesNestedFolders(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "theme")
+	fsys := fstest.MapFS{"sub/b.css": {Data: []byte("b")}}
+	if _, err := export(dir, fsys); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "sub", "b.css")); err != nil || string(got) != "b" {
+		t.Errorf("got %q, %v", got, err)
 	}
 }
