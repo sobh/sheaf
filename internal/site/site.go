@@ -43,6 +43,7 @@ type Page struct {
 	Description string // front matter, else the first paragraph
 	Headings    []Heading
 	Backlinks   []*Page
+	Tags        []string // own and inherited, normalised and sorted
 }
 
 // Label is the page's name in navigation: nav, else its title.
