@@ -3,7 +3,7 @@
  * (theme/colors.css) to restyle a site. */
 :root {
 	color-scheme: light dark;
-	--bg: #ffffff;
+	--bg: #ffffff; /* page.html's theme-color metas must match --bg */
 	--bg-subtle: #f4f4f5;
 	--bg-panel: #fafafa;
 	--fg: #09090b;
@@ -20,9 +20,9 @@
 	/* Syntax highlighting (highlight.css) */
 	--syn-keyword: #cf222e;
 	--syn-string: #0a3069;
-	--syn-comment: #6e7781;
+	--syn-comment: #57606a;
 	--syn-number: #0550ae;
-	--syn-function: #8250df;
+	--syn-function: #6639ba;
 	--syn-type: #953800;
 	--syn-inserted: #116329;
 	--syn-deleted: #82071e;
@@ -31,7 +31,7 @@
 @media (prefers-color-scheme: dark) {
 	:root {
 		/* One step up from near-black: easier on the eyes */
-		--bg: #18181b;
+		--bg: #18181b; /* page.html theme-color */
 		--bg-subtle: #27272a;
 		--bg-panel: #111111;
 		--fg: #e4e4e7;

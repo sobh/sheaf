@@ -200,3 +200,58 @@ func Names[V any](m map[string]V) []string {
 	sort.Strings(names)
 	return names
 }
+
+func TestNoBreakpointGap(t *testing.T) {
+	if strings.Contains(builtIn(t, "style.css"), "59.99rem") {
+		t.Error("style.css: use not all and (min-width: 60rem) for narrow, not a max-width just under it")
+	}
+}
+
+// colorBlocks returns the declarations of colors.css's light (first) and dark
+// (second) :root blocks, as name to value.
+func colorBlocks(t *testing.T) (light, dark map[string]string) {
+	t.Helper()
+	css := comment.ReplaceAllString(builtIn(t, "colors.css"), "")
+	i := strings.Index(css, "@media (prefers-color-scheme: dark)")
+	if i < 0 {
+		t.Fatal("colors.css has no dark block")
+	}
+	decl := regexp.MustCompile(`(--[\w-]+):\s*([^;]+);`)
+	parse := func(s string) map[string]string {
+		m := map[string]string{}
+		for _, d := range decl.FindAllStringSubmatch(s, -1) {
+			m[d[1]] = strings.TrimSpace(d[2])
+		}
+		return m
+	}
+	return parse(css[:i]), parse(css[i:])
+}
+
+func TestDarkBlockCoversLightTokens(t *testing.T) {
+	light, dark := colorBlocks(t)
+	// Shared by design: the same in both schemes
+	shared := map[string]bool{"--info": true, "--success": true, "--hint": true, "--warning": true, "--error": true}
+	for name := range light {
+		if _, ok := dark[name]; !ok && !shared[name] {
+			t.Errorf("%s is in the light block of colors.css but not the dark one", name)
+		}
+	}
+	for name := range shared {
+		if _, ok := light[name]; !ok {
+			t.Errorf("shared token %s is not defined in the light block", name)
+		}
+	}
+}
+
+func TestThemeColorMatchesBackground(t *testing.T) {
+	light, dark := colorBlocks(t)
+	page := builtIn(t, "page.html")
+	re := regexp.MustCompile(`<meta name="theme-color" content="(#[0-9a-fA-F]+)" media="\(prefers-color-scheme: (light|dark)\)">`)
+	got := map[string]string{}
+	for _, m := range re.FindAllStringSubmatch(page, -1) {
+		got[m[2]] = m[1]
+	}
+	if got["light"] != light["--bg"] || got["dark"] != dark["--bg"] {
+		t.Errorf("theme-color light/dark = %q/%q, want --bg %q/%q", got["light"], got["dark"], light["--bg"], dark["--bg"])
+	}
+}

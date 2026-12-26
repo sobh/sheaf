@@ -73,6 +73,11 @@ func TestNameTitle(t *testing.T) {
 		{"éclair", "Éclair"},
 		{"", ""},
 		{"README", "README"},
+		{"_x", "X"},
+		{"_notes", "Notes"},
+		{"-draft", "Draft"},
+		{"2026-plan", "2026 plan"},
+		{"日本語", "日本語"},
 	} {
 		if got := NameTitle(c.in); got != c.want {
 			t.Errorf("NameTitle(%q) = %q, want %q", c.in, got, c.want)

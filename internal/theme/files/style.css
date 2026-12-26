@@ -259,7 +259,7 @@ td {
 .callout.caution { --callout: var(--error); }
 
 /* Narrow screens: one column; the menu opens from the ☰ button */
-@media (max-width: 59.99rem) {
+@media not all and (min-width: 60rem) {
 	body {
 		grid-template: "header" auto "main" 1fr "aside" auto / minmax(0, 1fr);
 	}
@@ -310,7 +310,7 @@ td {
 
 /* ...and in the single column the menu sits before the article */
 @supports not selector(:popover-open) {
-	@media (max-width: 59.99rem) {
+	@media not all and (min-width: 60rem) {
 		body {
 			grid-template: "header" auto "menu" auto "main" 1fr "aside" auto / minmax(0, 1fr);
 		}

@@ -284,14 +284,24 @@ func TestFolderWithoutIndex(t *testing.T) {
 	}
 }
 
-func TestTrailingSlashOnFileIsNotAnAsset(t *testing.T) {
+func TestMissingTargetKind(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "logo.svg", "<svg/>")
-	r, pages := fixture(t, root, map[string]string{"a.md": "# A\n\n[l](logo.svg/)\n"})
-	var ps site.Problems
-	r.Page(pages["a.md"], &ps)
-	if len(ps.List) != 1 || ps.List[0].Msg != "link to logo.svg/: no such file" || len(r.Assets) != 0 {
-		t.Errorf("problems=%v assets=%v", msgs(&ps), r.Assets)
+	for _, c := range []struct{ link, want string }{
+		{"logo.svg/", "page"}, // a trailing slash means a folder, even for an existing file
+		{"v1.2/", "page"},
+		{"docs.old/", "page"},
+		{"x.tar.gz", "file"},
+		{"NOPE.MD", "page"},
+		{"nope", "page"},
+	} {
+		r, pages := fixture(t, root, map[string]string{"a.md": "# A\n\n[l](" + c.link + ")\n"})
+		var ps site.Problems
+		r.Page(pages["a.md"], &ps)
+		want := "link to " + c.link + ": no such " + c.want
+		if len(ps.List) != 1 || ps.List[0].Msg != want || len(r.Assets) != 0 {
+			t.Errorf("%s: problems=%v assets=%v, want %q", c.link, msgs(&ps), r.Assets, want)
+		}
 	}
 }
 

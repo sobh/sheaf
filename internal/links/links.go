@@ -108,7 +108,8 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 			return site.Rel(from.Out, p) + query + fragment(frag)
 		}
 		what := "page"
-		if ext := path.Ext(p); ext != "" && !strings.EqualFold(ext, ".md") {
+		// A trailing slash means a folder, whatever the name looks like
+		if ext := path.Ext(p); !dir && ext != "" && !strings.EqualFold(ext, ".md") {
 			what = "file"
 		}
 		ps.Errorf(from.Src, line, "link to %s: no such %s", dest, what)

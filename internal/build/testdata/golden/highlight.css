@@ -5,24 +5,26 @@
 	color: var(--syn-keyword);
 }
 
-.chroma .kt, .chroma .nc, .chroma .nn, .chroma .ne {
+.chroma .kt, .chroma .nc, .chroma .nn, .chroma .ne, .chroma .nd, .chroma .py,
+.chroma .nl, .chroma .ni {
 	color: var(--syn-type);
 }
 
 .chroma .s, .chroma .s1, .chroma .s2, .chroma .sa, .chroma .sb, .chroma .sc,
 .chroma .sd, .chroma .se, .chroma .sh, .chroma .si, .chroma .sr, .chroma .ss,
-.chroma .sx {
+.chroma .sx, .chroma .dl {
 	color: var(--syn-string);
 }
 
 .chroma .c, .chroma .c1, .chroma .ch, .chroma .cm, .chroma .cp, .chroma .cpf,
-.chroma .cs {
+.chroma .cs, .chroma .gp, .chroma .go {
 	color: var(--syn-comment);
 	font-style: italic;
 }
 
 .chroma .m, .chroma .mb, .chroma .mf, .chroma .mh, .chroma .mi, .chroma .il,
-.chroma .mo {
+.chroma .mo, .chroma .no, .chroma .nv, .chroma .vc, .chroma .vg, .chroma .vi,
+.chroma .vm, .chroma .ld {
 	color: var(--syn-number);
 }
 
@@ -34,8 +36,12 @@
 	color: var(--syn-inserted);
 }
 
-.chroma .gd {
+.chroma .gd, .chroma .err {
 	color: var(--syn-deleted);
+}
+
+.chroma .gl {
+	text-decoration: underline;
 }
 
 .chroma .ge {

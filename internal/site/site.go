@@ -165,7 +165,7 @@ func Root(out string) string {
 // spaces and the first letter is upper case ("open-bsd_notes" gives
 // "Open bsd notes").
 func NameTitle(name string) string {
-	name = strings.NewReplacer("-", " ", "_", " ").Replace(name)
+	name = strings.TrimSpace(strings.NewReplacer("-", " ", "_", " ").Replace(name))
 	r, size := utf8.DecodeRuneInString(name)
 	if size == 0 {
 		return name

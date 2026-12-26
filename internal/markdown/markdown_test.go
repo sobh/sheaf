@@ -154,6 +154,18 @@ func TestHeadingWithoutLettersGetsAnID(t *testing.T) {
 	}
 }
 
+func TestUnhighlightedFencesStayPlain(t *testing.T) {
+	got := render(t, parse(t, "```mermaid\ngraph TD\n```\n\n```xyz\nfoo\n```\n"))
+	for _, want := range []string{`<pre><code class="language-mermaid">`, `<pre><code class="language-xyz">`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "chroma") {
+		t.Errorf("unknown languages must not be highlighted:\n%s", got)
+	}
+}
+
 func TestCodeIsHighlightedWithClasses(t *testing.T) {
 	got := render(t, parse(t, "```go\nreturn 1\n```\n\n```\nplain <b>\n```\n"))
 	for _, want := range []string{`<pre class="chroma">`, `<span class="k">return</span>`, "<pre><code>plain &lt;b&gt;\n</code></pre>"} {
