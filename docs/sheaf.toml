@@ -1,0 +1,12 @@
+# sheaf's own documentation, built with sheaf: sheaf serve docs
+
+title = "🌾 sheaf"
+content = "content"
+sections = ["start", "writing", "look", "publish", "reference", "development"]
+
+style = "cards"
+switches = ["mode", "temperature", "style"]
+tags = true
+
+[[translations]]
+language = "ar"
