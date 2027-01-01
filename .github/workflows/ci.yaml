@@ -2,8 +2,11 @@
 # run scripts/ci.sh, which also writes the summary of the run.
 name: 🧩 CI
 
+# On a push the name is blank, and GitHub then shows the first line of the commit
+# message. An expression cannot cut the message itself.
 run-name: >-
-  🧩 CI ⟶ ${{ github.event.pull_request.title || github.event.head_commit.message }}
+  ${{ github.event_name == 'push' && ' '
+  || format('🧩 CI ⟶ {0}', github.event.pull_request.title) }}
 
 # ==== Triggers ================================================================
 on:

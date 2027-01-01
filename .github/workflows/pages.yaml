@@ -3,8 +3,11 @@
 # Actions.
 name: 🚀 Pages
 
+# On a push the name is blank, and GitHub then shows the first line of the commit
+# message. An expression cannot cut the message itself.
 run-name: >-
-  🚀 Pages ⟶ ${{ github.event.head_commit.message || 'manual' }}
+  ${{ github.event_name == 'push' && ' '
+  || format('🚀 Pages ⟶ {0}', github.ref_name) }}
 
 # ==== Triggers ================================================================
 on:
