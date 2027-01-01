@@ -55,6 +55,7 @@ comments. [`sheaf config`](commands.md#-config) prints it, with every key off.
 | [`styles`](#-styles)                   | Every style                          |
 | [`temperatures`](#-temperatures)       | All five                             |
 | [`settings-button`](#-settings-button) | `false`                              |
+| [`icon-order`](#-icon-order)           | The search first, then your links    |
 | [`links`](#-links)                     | Only the icons of sheaf              |
 | [`mermaid.command`](#-mermaidcommand)  | `mmdc`                               |
 | [`math.command`](#-mathcommand)        | `pandoc`                             |
@@ -212,9 +213,33 @@ is not in the list. The list shows with `"temperature"` in `switches`.
 [one button](../look/index.md#one-button-for-all), ⚙️: what `switches` names,
 and the languages of the site.
 
+## 🔢 icon-order
+
+The order of the icons at the end of the top bar. Each has the name of its key:
+
+| Name           | What it is                                             |
+| -------------- | ------------------------------------------------------ |
+| `search`       | The search                                             |
+| `links`        | Your links, in their own order                         |
+| `pages-index`  | The A–Z page                                           |
+| `tags`         | The tags                                               |
+| `translations` | The languages                                          |
+| `switches`     | The buttons for readers, or the one `settings-button`  |
+
+That is the order without it. Name only those that you want first; the rest
+follow in their usual order:
+
+```toml
+icon-order = ["switches", "search"]
+```
+
+It orders the icons and does not show them: each has its own key for that. With
+`settings-button` the languages are behind that button, so `translations` does
+nothing.
+
 ## 🧷 links
 
-Links of your own at the right of the top bar, before the A–Z icon. Write one
+Links of your own at the right of the top bar, after the search. Write one
 `[[links]]` for each, in the order that you want:
 
 ```toml
@@ -228,11 +253,12 @@ title = "Forum"
 url = "https://forum.example/"
 ```
 
-| Key     | What                                                          |
-| ------- | ------------------------------------------------------------- |
-| `title` | The name; with an icon, readers see it when they point at it  |
-| `url`   | Starts with `https://`, `http://`, or `mailto:`               |
-| `icon`  | Optional: a name or a picture, as below                       |
+| Key       | What                                                          |
+| --------- | ------------------------------------------------------------- |
+| `title`   | The name; with an icon, readers see it when they point at it  |
+| `url`     | Starts with `https://`, `http://`, or `mailto:`               |
+| `icon`    | Optional: a name or a picture, as below                       |
+| `new-tab` | Optional: `true` opens the link in a new tab                  |
 
 sheaf has a few icons of its own, and a picture of yours works too:
 
@@ -250,6 +276,34 @@ sheaf has a few icons of its own, and a picture of yours works too:
 Only the shape of the picture counts: it takes the colour of the other icons, in
 light and dark mode. Without `icon`, readers see the title. On a phone, such a
 link is in the menu, below the pages.
+
+### 🗃️ Several links behind one icon
+
+When your code is in several places, one icon can open a list of them. Give the
+link a `[[links.menu]]` for each, in the place of its `url`:
+
+```toml
+[[links]]
+title = "Source"
+icon = "git"
+
+[[links.menu]]
+title = "GitHub"
+url = "https://github.com/me/notes"
+icon = "github"
+
+[[links.menu]]
+title = "Codeberg"
+url = "https://codeberg.org/me/notes"
+icon = "codeberg"
+```
+
+The list opens when a reader points at the icon or presses it, without JavaScript.
+The link itself needs an `icon`; for those in the list it is optional. A list
+cannot have another list in it.
+
+`new-tab = true` below `[[links]]` is for the whole list; below one
+`[[links.menu]]` it is for that link only.
 
 ## 📊 mermaid.command
 
@@ -354,6 +408,11 @@ temperatures = ["cool", "neutral", "warm"]
 # Without it: false.
 settings-button = true
 
+# The icons at the end of the top bar that come first, in this order. The names are
+# search, links, pages-index, tags, translations, and switches.
+# Without it: that order.
+icon-order = ["search", "links", "switches"]
+
 # The other languages of the site, one [[translations]] for each. The translation
 # of page.md is page.ar.md or ar/page.md, and its site is in ar/. "title" is the name of the
 # site in that language; without it, the one above.
@@ -370,11 +429,24 @@ title = "ملاحظات"
 # in static/, such as "images/me.svg". It takes the colour of the other icons.
 # Without "icon", the title is shown, and on a phone it is in the menu.
 # Keep them below all the keys above, which would belong to the link otherwise.
+# A link with an "icon" can have a menu in the place of its url: one
+# [[links.menu]] for each link in it, with the same keys. "new-tab" opens a link in
+# a new tab, and on one with a menu it does so for all of it.
 # Without it: only the icons of sheaf.
 [[links]]
+title = "Source"
+icon = "git"
+new-tab = true
+
+[[links.menu]]
 title = "GitHub"
 url = "https://github.com/me/notes"
 icon = "github"
+
+[[links.menu]]
+title = "Codeberg"
+url = "https://codeberg.org/me/notes"
+icon = "codeberg"
 
 [[links]]
 title = "Forum"

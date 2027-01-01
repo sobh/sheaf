@@ -91,3 +91,12 @@ It opens a list with the style, the temperature, the mode, and the
 [languages](../writing/languages.md) of the site. The search, the A–Z page and the
 tags keep their own places. Without JavaScript only the languages are in it, and a
 site with one language does not show the button.
+
+### The order of the icons
+
+[`icon-order`](../reference/configuration.md#-icon-order) says which icons come
+first in the bar:
+
+```toml
+icon-order = ["switches", "search"]
+```

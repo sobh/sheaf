@@ -128,8 +128,10 @@ body > header {
 	text-decoration: none;
 }
 
-/* The sections scroll sideways when they do not fit */
+/* The sections scroll sideways when they do not fit, and make room long before
+ * the site's name does */
 header nav:not(.site-links) {
+	flex-shrink: 9999;
 	min-width: 0;
 	margin-inline-start: 1rem;
 	overflow-x: auto;
@@ -387,7 +389,8 @@ header ul {
 .switches [data-value="warm"] { --level: 4; --temperature-color: var(--yellow-fg); }
 .switches [data-value="hot"] { --level: 5; --temperature-color: var(--orange-fg); }
 
-/* The lists of the choices and of the languages, below their buttons */
+/* The lists of the choices, of your links in a menu, and of the languages, below
+ * their buttons */
 .choices,
 .languages {
 	display: none;
@@ -477,6 +480,10 @@ header ul {
 	text-transform: capitalize;
 	white-space: nowrap;
 	cursor: pointer;
+}
+
+li > .choice {
+	text-transform: none; /* your own words */
 }
 
 .choice:hover {
@@ -660,7 +667,8 @@ header ul {
 /* Pagefind's box; its results open over the page, not inside the bar */
 .search {
 	position: relative;
-	flex: 0 1 16rem;
+	width: 16rem;
+	min-width: 0;
 	--pagefind-ui-scale: .6;
 	--pagefind-ui-primary: var(--accent-fg);
 	--pagefind-ui-text: var(--fg-primary);
@@ -668,6 +676,12 @@ header ul {
 	--pagefind-ui-border: var(--border-primary);
 	--pagefind-ui-tag: var(--bg-muted);
 	--pagefind-ui-font: var(--font-sans);
+}
+
+/* On a narrow screen the box gets smaller, and not the icons */
+.site-links:has(> .search) {
+	flex: 0 1 auto;
+	min-width: 0;
 }
 
 .search .pagefind-ui__drawer {
@@ -701,7 +715,7 @@ body > aside ul {
 
 /* A gap, so that the one under the pointer does not run into the marked one */
 .menu li + li,
-:is(.dropdown, .languages) li + li,
+:is(.dropdown, .languages, .choices) li + li,
 .choice + .choice,
 body > aside li + li {
 	margin-top: .125rem;
@@ -1077,7 +1091,7 @@ main.landing .buttons a:first-child:hover {
 	}
 
 	/* There is no room for both */
-	.open-search:not([hidden]) ~ a:has(.icon.a-z) {
+	.site-links:has(> .open-search:not([hidden])) > a:has(.icon.a-z) {
 		display: none;
 	}
 

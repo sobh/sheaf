@@ -56,7 +56,7 @@ tags: [قالب, html, go, تخصيص, تخطيط]
 | `.Home`                         | الطريق إلى الصفحة الرئيسية                             |
 | `.Sections`                     | الأقسام: روابط لها `.Children`، للقوائم المنسدلة       |
 | `.Menu`                         | قائمة الصفحات: روابط لها أيضا `.Children` و`.Open`     |
-| `.Links`                        | روابط [`links`](configuration.md#-links)، ولكل منها `.Label` و`.Href`، و`.IconName` أو `.Icon` |
+| `.Links`                        | روابط [`links`](configuration.md#-links)، ولكل منها `.Label` و`.Href` أو `.Menu` (روابط أخرى)، و`.NewTab`، و`.IconName` أو `.Icon` |
 | `.TextLinks`                    | ما ليس له أيقونة منها                                  |
 | `.AZ`, `.TagIndex`              | الطريق إلى هاتين الصفحتين؛ و`.TagIndex` فارغ إذا لم تظهر وسوم، و`.AZ` مع [`pages-index = false`](configuration.md#-pages-index) |
 | `.AZCurrent`, `.TagsCurrent`    | صحيح (true) في هاتين الصفحتين                          |
@@ -72,6 +72,7 @@ tags: [قالب, html, go, تخصيص, تخطيط]
 | `.Site.Switches`                | أسماء الأزرار، كما في `sheaf.toml`                     |
 | `.Site.Menus`                   | الأزرار: لكل منها `.Name` و`.Label` و`.Choices`، ولكل اختيار `.Value` و`.Label` |
 | `.Site.SettingsButton`          | صحيح (true) عندما يجمعها زر واحد                       |
+| `.Site.Icons`                   | أسماء الأيقونات كلها، [بترتيبها](configuration.md#-icon-order) |
 | `.Site.Custom`                  | صحيح (true) إذا وُجد `custom.css`                      |
 | `.Site.Light`, `.Site.Dark`     | الخلفية في كل وضع                                      |
 

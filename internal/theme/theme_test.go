@@ -542,7 +542,7 @@ console.log(before, set["--menu-width"], kept["sheaf-menu-width"]);
 func TestRowsOfListsStandApart(t *testing.T) {
 	css := builtIn(t, "style.css")
 	for _, want := range []string{
-		".menu li + li,\n:is(.dropdown, .languages) li + li,\n.choice + .choice,\nbody > aside li + li {\n\tmargin-top: .125rem;",
+		".menu li + li,\n:is(.dropdown, .languages, .choices) li + li,\n.choice + .choice,\nbody > aside li + li {\n\tmargin-top: .125rem;",
 		".choice:hover {\n\tbackground: color-mix(in srgb, var(--bg-muted) 50%, transparent);",
 	} {
 		if !strings.Contains(css, want) {
@@ -1223,7 +1223,7 @@ func TestIconsOfTheBarAreOneSimpleRule(t *testing.T) {
 // A–Z there, if there is a search. And Esc closes it even with text in the box,
 // which the browser would only empty.
 func TestSearchOnAPhoneAndEsc(t *testing.T) {
-	if want := "\t.open-search:not([hidden]) ~ a:has(.icon.a-z) {\n\t\tdisplay: none;"; !strings.Contains(builtIn(t, "style.css"), want) {
+	if want := "\t.site-links:has(> .open-search:not([hidden])) > a:has(.icon.a-z) {\n\t\tdisplay: none;"; !strings.Contains(builtIn(t, "style.css"), want) {
 		t.Errorf("style.css lacks %s", want)
 	}
 	if !strings.Contains(builtIn(t, "search.js"), `event.key === "Escape"`) {

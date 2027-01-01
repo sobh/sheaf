@@ -17,9 +17,9 @@ These are the elements and classes that [your style](own-style.md) and
     │   ├── .menu-button        opens the left part, on a phone
     │   ├── .site-name          the name of the site
     │   ├── nav                 the sections
-    │   ├── .site-links         your links, and the A–Z and tags icons
-    │   ├── .search             the search box
-    │   └── .switches           the buttons for readers
+    │   └── .site-links         your links, and the icons
+    │       ├── .search         the search box
+    │       └── .switches       the buttons for readers
     ├── .menu                   the left part
     ├── main
     │   └── article
@@ -54,7 +54,7 @@ These are the elements and classes that [your style](own-style.md) and
 | `.switch`                   | A button for readers, with its list     |
 | `.switch > button`          | The button itself                       |
 | `.settings-menu`            | The same, when there is one for all     |
-| `.choices`                  | The list: temperatures, modes, or styles |
+| `.choices`                  | The list: temperatures, modes, styles, or your links in a menu |
 | `.choice`                   | One of them; `:has(:checked)` is the one now, and `[aria-current]` the language |
 | `.switch-icon`              | The picture of a choice                 |
 | `.languages`                | The list of languages, with three or more |

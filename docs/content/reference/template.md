@@ -57,7 +57,7 @@ found from every folder.
 | `.Home`                         | The way to the home page                               |
 | `.Sections`                     | The sections: links with `.Children`, for the dropdowns |
 | `.Menu`                         | The left part: links that also have `.Children` and `.Open` |
-| `.Links`                        | [`links`](configuration.md#-links), each with `.Label`, `.Href`, and `.IconName` or `.Icon` |
+| `.Links`                        | [`links`](configuration.md#-links), each with `.Label`, `.Href` or `.Menu` (more links), `.NewTab`, and `.IconName` or `.Icon` |
 | `.TextLinks`                    | Those of them without an icon                          |
 | `.AZ`, `.TagIndex`              | The way to those pages; `.TagIndex` is empty when no tags show, and `.AZ` with [`pages-index = false`](configuration.md#-pages-index) |
 | `.AZCurrent`, `.TagsCurrent`    | True on those pages                                    |
@@ -73,6 +73,7 @@ found from every folder.
 | `.Site.Switches`                | The names of the buttons, as in `sheaf.toml`          |
 | `.Site.Menus`                   | The buttons: each has `.Name`, `.Label`, and `.Choices`, with a `.Value` and a `.Label` |
 | `.Site.SettingsButton`          | True when one button has all of those                  |
+| `.Site.Icons`                   | The names of the icons, all of them, [in order](configuration.md#-icon-order) |
 | `.Site.Custom`                  | True when there is a `custom.css`                      |
 | `.Site.Light`, `.Site.Dark`     | The background in each mode                            |
 

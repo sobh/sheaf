@@ -132,13 +132,20 @@ func TestLoadLinks(t *testing.T) {
 		return Load(root)
 	}
 	cfg, err := load("[[links]]\ntitle = \"Git\"\nurl = \"https://git.example/\"\nicon = \"images/git.svg\"\n\n" +
-		"[[links]]\ntitle = \"Write\"\nurl = \"mailto:me@example.org\"\n")
+		"[[links]]\ntitle = \"Write\"\nurl = \"mailto:me@example.org\"\n\n" +
+		"[[links]]\ntitle = \"Source\"\nicon = \"git\"\n" +
+		"[[links.menu]]\ntitle = \"One\"\nurl = \"https://one.example\"\nicon = \"github\"\n" +
+		"[[links.menu]]\ntitle = \"Two\"\nurl = \"https://two.example\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Link{
 		{Title: "Git", URL: "https://git.example/", Icon: "images/git.svg"},
 		{Title: "Write", URL: "mailto:me@example.org"},
+		{Title: "Source", Icon: "git", Menu: []MenuLink{
+			{Title: "One", URL: "https://one.example", Icon: "github"},
+			{Title: "Two", URL: "https://two.example"},
+		}},
 	}
 	if !reflect.DeepEqual(cfg.Links, want) {
 		t.Errorf("got %+v, want %+v", cfg.Links, want)
@@ -151,6 +158,11 @@ func TestLoadLinks(t *testing.T) {
 		"title = \"A\"\nurl = \"https://\"":                           "must start with",
 		"title = \"A\"\nurl = \"https://a.example\"\nicn = \"x\"":     "unknown key",
 		"title = \"A\"\nurl = \"https://a.example\"\nicon = \"../x\"": "static/",
+		"title = \"A\"\nicon = \"git\"\nurl = \"https://a.example\"\n[[links.menu]]\ntitle = \"B\"\nurl = \"https://b.example\"": "url or a menu",
+		"title = \"A\"\n[[links.menu]]\ntitle = \"B\"\nurl = \"https://b.example\"":                                              "needs an icon",
+		"title = \"A\"\nicon = \"git\"\n[[links.menu]]\ntitle = \"B\"":                                                           "must start with",
+		"title = \"A\"\nicon = \"git\"\n[[links.menu]]\nurl = \"https://b.example\"":                                             "title",
+		"title = \"A\"\nicon = \"git\"\n[[links.menu]]\ntitle = \"B\"\nicon = \"git\"\n[[links.menu.menu]]\ntitle = \"C\"":       "unknown key",
 	} {
 		if _, err := load("[[links]]\n" + data + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err = %v, want one with %q", data, err, want)

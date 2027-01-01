@@ -28,7 +28,7 @@ func pages() []*site.Page {
 func renderArch(t *testing.T) string {
 	t.Helper()
 	ps := pages()
-	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes", AZ: true})
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Icons: theme.BarIcons, Title: "Notes", AZ: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestPageHasEveryPart(t *testing.T) {
 
 func TestSearchBox(t *testing.T) {
 	ps := pages()
-	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes", Search: "pagefind"})
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Icons: theme.BarIcons, Title: "Notes", Search: "pagefind"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestSearchBox(t *testing.T) {
 // sheaf's own search is a button, which its script shows.
 func TestSearchButton(t *testing.T) {
 	ps := pages()
-	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes", Search: "built-in"})
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Icons: theme.BarIcons, Title: "Notes", Search: "built-in"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestSearchButton(t *testing.T) {
 
 func build(t *testing.T, ps []*site.Page) *Renderer {
 	t.Helper()
-	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes"})
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Icons: theme.BarIcons, Title: "Notes"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestSiteLinksTagsAndCanonical(t *testing.T) {
 	ps := pages()
 	arch := ps[3]
 	arch.Tags = []string{"linux", "open-bsd"}
-	s := Site{Title: "Notes", AZ: true, URL: "https://x.org/notes/", Tags: true}
+	s := Site{Icons: theme.BarIcons, Title: "Notes", AZ: true, URL: "https://x.org/notes/", Tags: true}
 	r, err := New(theme.Files(), nav.Build(ps, nil), s)
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +234,7 @@ func TestNoTagsNoURL(t *testing.T) {
 
 func TestGeneratedAndCurrentSiteLinks(t *testing.T) {
 	ps := pages()
-	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Title: "Notes", AZ: true, Tags: true})
+	r, err := New(theme.Files(), nav.Build(ps, nil), Site{Icons: theme.BarIcons, Title: "Notes", AZ: true, Tags: true})
 	if err != nil {
 		t.Fatal(err)
 	}

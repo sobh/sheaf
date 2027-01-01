@@ -26,10 +26,12 @@ type Link struct {
 	Current bool
 }
 
-// SiteLink is a link of the site's own in the top bar.
+// SiteLink is a link of the site's own in the top bar, or several behind an icon.
 type SiteLink struct {
-	Label string
-	Href  string
+	Label  string
+	Href   string
+	Menu   []SiteLink // in the place of Href
+	NewTab bool       // opens in a tab of its own
 
 	// At most one of these; without, the label shows
 	IconName string // one of theme.LinkIcons
@@ -61,6 +63,7 @@ type Site struct {
 	Temperatures   []string // those that a reader can choose
 	Switches       []string // what a reader can switch: mode, temperature, style
 	SettingsButton bool     // one button for those and the languages
+	Icons          []string // what is at the end of the top bar, in order: each of theme.BarIcons
 	Links          []SiteLink
 	DropdownLevels int // how deep the sections in the top bar drop down
 
@@ -228,13 +231,11 @@ func (r *Renderer) data(p *site.Page, content []byte) Data {
 			d.Tags = append(d.Tags, Link{Label: t, Href: site.Rel(p.Out, r.in(tags.Out(t)))})
 		}
 	}
-	for _, l := range r.site.Links {
-		if l.Icon != "" {
-			l.Icon = site.Rel(p.Out, l.Icon)
-		} else if l.IconName == "" {
+	d.Links = linksFrom(p, r.site.Links)
+	for _, l := range d.Links {
+		if l.Icon == "" && l.IconName == "" {
 			d.TextLinks = append(d.TextLinks, l)
 		}
-		d.Links = append(d.Links, l)
 	}
 	if home := FirstPage(r.tree.Root); home != nil {
 		d.Home = href(p, home)
@@ -387,3 +388,16 @@ func contents(hs []site.Heading) []Contents {
 
 // href is the relative link from page from to page to.
 func href(from, to *site.Page) string { return site.Rel(from.Out, to.Out) }
+
+// linksFrom gives links with the addresses of their pictures as p needs them.
+func linksFrom(p *site.Page, links []SiteLink) []SiteLink {
+	var out []SiteLink
+	for _, l := range links {
+		if l.Icon != "" {
+			l.Icon = site.Rel(p.Out, l.Icon)
+		}
+		l.Menu = linksFrom(p, l.Menu)
+		out = append(out, l)
+	}
+	return out
+}

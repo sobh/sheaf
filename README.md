@@ -135,6 +135,7 @@ switches = ["mode", "temperature", "style"]   # what readers can change; default
 styles = ["cards", "plain"]             # those to choose from; default: all, yours too
 temperatures = ["cool", "warm"]         # the same for those; default: all five
 settings-button = true                  # one button for those and the languages; default: false
+icon-order = ["switches", "search"]     # the icons that come first in the top bar; default: search, links, …
 
 [[translations]]                        # other languages: page.ar.md or ar/page.md is page.md in Arabic
 language = "ar"
@@ -144,6 +145,8 @@ title = "ملاحظات"                       # default: the same title
 title = "GitHub"
 url = "https://github.com/me/notes"
 icon = "github"                         # or another name, or a picture in static/; omit → the title
+                                        # [[links.menu]] in the place of url: several links behind the icon
+new-tab = true                          # open it in a new tab; default: false
 
 [mermaid]
 command = "mmdc"                        # "" turns diagrams off

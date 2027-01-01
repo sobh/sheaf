@@ -1211,7 +1211,7 @@ func TestSiteLinksAreNamedIcons(t *testing.T) {
 	}
 }
 
-// The site's own links come before sheaf's. One without an icon is words, which
+// The search is first, then the site's own links, then the rest. One without an icon is words, which
 // a phone has in the menu.
 func TestHeaderLinks(t *testing.T) {
 	files := map[string]string{
@@ -1228,9 +1228,10 @@ func TestHeaderLinks(t *testing.T) {
 	html := readOut(t, out, "docs/index.html")
 	for _, want := range []string{
 		`<nav class="site-links" aria-label="Site">
+<button class="open-search" type="button" data-root="../" data-index="../search-index.js" aria-label="Search" title="Search" hidden><span class="icon search-site"></span></button>
 <a href="https://git.example/?a=1&amp;b=2" aria-label="Git" title="Git"><span class="icon" style="mask-image: url('../images/my%20git.svg')"></span></a>
 <a class="text-link" href="https://blog.example">Blog</a>
-<button class="open-search"`,
+<a href="../a-z.html"`,
 		`<ul class="menu-links">
 <li><a href="https://blog.example">Blog</a></li>
 </ul>`,
@@ -1277,6 +1278,115 @@ func TestHeaderLinkWithOwnIcon(t *testing.T) {
 	}
 	if _, _, err := buildSite(t, config("gihub"), true); err == nil || !strings.Contains(err.Error(), "no such file in static/, and sheaf's own are github, gitlab, codeberg, forgejo, sourcehut, git, blog") {
 		t.Errorf("err = %v, want one with the icons there are", err)
+	}
+}
+
+// Several links behind one icon. It opens without a script.
+// new-tab is for one link, or for all in a menu.
+func TestHeaderLinkNewTab(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"sheaf.toml": "[[links]]\ntitle = \"A\"\nurl = \"https://a.example\"\nicon = \"git\"\nnew-tab = true\n" +
+			"[[links]]\ntitle = \"B\"\nurl = \"https://b.example\"\nnew-tab = true\n" +
+			"[[links]]\ntitle = \"C\"\nurl = \"https://c.example\"\nicon = \"git\"\n" +
+			"[[links]]\ntitle = \"All\"\nicon = \"git\"\nnew-tab = true\n" +
+			"[[links.menu]]\ntitle = \"D\"\nurl = \"https://d.example\"\n" +
+			"[[links]]\ntitle = \"One\"\nicon = \"git\"\n" +
+			"[[links.menu]]\ntitle = \"E\"\nurl = \"https://e.example\"\nnew-tab = true\n" +
+			"[[links.menu]]\ntitle = \"F\"\nurl = \"https://f.example\"\n",
+		"index.md": "# Home\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := readOut(t, out, "index.html")
+	const tab = ` target="_blank" rel="noopener"`
+	for site, want := range map[string]int{"a": 1, "b": 2, "c": 0, "d": 1, "e": 1, "f": 0} { // b is in the menu of phones too
+		href := `href="https://` + site + `.example"`
+		if !strings.Contains(html, href) || strings.Count(html, href+tab) != want {
+			t.Errorf("%s opens a new tab %d times, want %d", site, strings.Count(html, href+tab), want)
+		}
+	}
+}
+
+func TestHeaderLinkMenu(t *testing.T) {
+	files := map[string]string{
+		"sheaf.toml": "[[links]]\ntitle = \"Source\"\nicon = \"git\"\n" +
+			"[[links.menu]]\ntitle = \"GitHub\"\nurl = \"https://github.com/me\"\nicon = \"github\"\n" +
+			"[[links.menu]]\ntitle = \"Mine\"\nurl = \"https://git.example\"\nicon = \"my.svg\"\n" +
+			"[[links.menu]]\ntitle = \"Mirror\"\nurl = \"https://mirror.example\"\n",
+		"static/my.svg":      "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+		"docs/deep/index.md": "# Deep\n",
+		"docs/index.md":      "# Docs\n",
+		"index.md":           "# Home\n",
+	}
+	_, out, err := buildSite(t, files, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for page, root := range map[string]string{"index.html": "", "docs/index.html": "../", "docs/deep/index.html": "../../"} {
+		html := readOut(t, out, page)
+		want := `<span class="icon search-site"></span></button>
+<div class="switch">
+<button type="button" popovertarget="links-0" aria-label="Source"><span class="icon git"></span></button>
+<ul class="choices" id="links-0" popover>
+<li><a class="choice" href="https://github.com/me"><span class="icon github"></span>GitHub</a></li>
+<li><a class="choice" href="https://git.example"><span class="icon" style="mask-image: url('` + root + `my.svg')"></span>Mine</a></li>
+<li><a class="choice" href="https://mirror.example">Mirror</a></li>
+</ul>
+</div>
+<a href="` + root + `a-z.html"`
+		if !strings.Contains(html, want) {
+			t.Errorf("%s lacks %s", page, want)
+		}
+		if strings.Contains(html, "menu-links") {
+			t.Errorf("%s has the links in the left part too", page)
+		}
+	}
+
+	files["sheaf.toml"] = strings.Replace(files["sheaf.toml"], "my.svg", "no.svg", 1)
+	if _, _, err := buildSite(t, files, true); err == nil || !strings.Contains(err.Error(), `"no.svg": no such file in static/`) {
+		t.Errorf("err = %v, want one naming the icon", err)
+	}
+}
+
+// Those that icon-order names come first; the rest keep their usual order.
+func TestIconOrder(t *testing.T) {
+	const rest = "tags = true\nswitches = [\"mode\"]\n\n[[translations]]\nlanguage = \"ar\"\n\n" +
+		"[[links]]\ntitle = \"Code\"\nurl = \"https://code.example\"\nicon = \"git\"\n"
+	marks := map[string]string{
+		"search": `class="open-search"`, "links": "https://code.example", "pages-index": `"icon a-z"`,
+		"tags": `"icon tags"`, "translations": `"icon language"`, "switches": `"icon mode"`, "gear": `"icon settings"`,
+	}
+	for _, tt := range []struct{ config, want string }{
+		{"", "search links pages-index tags translations switches"},
+		{`icon-order = ["switches", "links"]`, "switches links search pages-index tags translations"},
+		{`icon-order = ["translations", "tags", "pages-index", "switches", "links", "search"]`, "translations tags pages-index switches links search"},
+		// The languages are behind the gear, which has the place of the switches
+		{"settings-button = true\nicon-order = [\"translations\", \"switches\", \"tags\"]", "gear tags search links pages-index"},
+	} {
+		_, out, err := buildSite(t, map[string]string{
+			"sheaf.toml": tt.config + "\n" + rest, "index.md": "---\ntags: [a]\n---\n# Home\n", "index.ar.md": "# Home\n",
+		}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := readOut(t, out, "index.html")
+		html = html[strings.Index(html, `<nav class="site-links"`):strings.Index(html, "</header>")]
+		last := -1
+		for _, name := range strings.Fields(tt.want) {
+			at := strings.Index(html, marks[name])
+			if at <= last {
+				t.Errorf("%q: %s is not where it should be, in %s, in:\n%s", tt.config, name, tt.want, html)
+				break
+			}
+			last = at
+		}
+		if strings.Count(html, "</nav>") != 1 || !strings.HasSuffix(strings.TrimSpace(html), "</nav>") {
+			t.Errorf("%q: not all of the icons are in one place", tt.config)
+		}
+	}
+	if _, _, err := buildSite(t, map[string]string{"sheaf.toml": `icon-order = ["serch"]`, "index.md": "# Home\n"}, true); err == nil || !strings.Contains(err.Error(), "icon-order") {
+		t.Errorf("err = %v, want one about icon-order", err)
 	}
 }
 

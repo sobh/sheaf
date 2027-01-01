@@ -35,24 +35,12 @@
 {{end}}</ul>
 </nav>
 {{end}}<nav class="site-links" aria-label="{{t "Site"}}">
-{{range .Links}}{{if .IconName}}<a href="{{.Href}}" aria-label="{{.Label}}" title="{{.Label}}"><span class="icon {{.IconName}}"></span></a>{{else if .Icon}}<a href="{{.Href}}" aria-label="{{.Label}}" title="{{.Label}}"><span class="icon" style="mask-image: url('{{.Icon}}')"></span></a>{{else}}<a class="text-link" href="{{.Href}}">{{.Label}}</a>{{end}}
-{{end}}{{if eq .Site.Search "built-in"}}<button class="open-search" type="button" data-root="{{.Root}}" data-index="{{.SearchIndex}}" aria-label="{{t "Search"}}" title="{{t "Search"}}" hidden><span class="icon search-site"></span></button>
-{{end}}{{with .AZ}}<a href="{{.}}"{{if $.AZCurrent}} aria-current="page"{{end}} aria-label="{{t "A–Z"}}" title="{{t "A–Z"}}"><span class="icon a-z"></span></a>{{end}}{{with .TagIndex}}
-<a href="{{.}}"{{if $.TagsCurrent}} aria-current="page"{{end}} aria-label="{{t "Tags"}}" title="{{t "Tags"}}"><span class="icon tags"></span></a>{{end}}{{if .Site.SettingsButton}}{{else if eq (len .Languages) 1}}{{range .Languages}}
-<a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}" aria-label="{{.Name}}" title="{{.Name}}"><span class="icon language"></span></a>{{end}}{{else if .Languages}}
-<button type="button" popovertarget="languages" aria-label="{{t "Language"}}" title="{{t "Language"}}"><span class="icon language"></span></button>
-<ul class="languages" id="languages" popover>
-{{range .Languages}}<li><a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}">{{.Name}}</a></li>
-{{end}}</ul>{{end}}
-</nav>
-{{if eq .Site.Search "pagefind"}}<div id="search" class="search" data-pagefind="{{.Root}}pagefind/"></div>
-{{end}}{{if .Site.SettingsButton}}{{if or .Site.Menus .Languages}}{{template "settings" .}}
-{{end}}{{else if .Site.Switches}}{{template "switches" .Site}}
-{{end}}</header>
+{{range .Site.Icons}}{{if eq . "search"}}{{template "bar-search" $}}{{else if eq . "links"}}{{template "bar-links" $}}{{else if eq . "pages-index"}}{{template "bar-pages-index" $}}{{else if eq . "tags"}}{{template "bar-tags" $}}{{else if eq . "translations"}}{{template "bar-languages" $}}{{else if eq . "switches"}}{{template "bar-switches" $}}{{end}}{{end}}</nav>
+</header>
 {{if or .Menu .TextLinks}}<nav id="site-nav" class="menu{{if not .Menu}} no-pages{{end}}" popover aria-label="{{t "Pages"}}">
 {{with .Menu}}{{template "tree" .}}
 {{end}}{{with .TextLinks}}<ul class="menu-links">
-{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>
+{{range .}}<li><a href="{{.Href}}"{{template "new-tab" .}}>{{.Label}}</a></li>
 {{end}}</ul>
 {{end}}</nav>
 {{end}}{{if .Pages}}{{.Pages}}{{else}}{{template "page" .}}{{end}}
@@ -98,6 +86,33 @@
 {{end}}</ul>
 </details></nav>
 {{end}}</aside>{{end}}{{end}}
+{{define "bar-search"}}{{if eq .Site.Search "built-in"}}<button class="open-search" type="button" data-root="{{.Root}}" data-index="{{.SearchIndex}}" aria-label="{{t "Search"}}" title="{{t "Search"}}" hidden><span class="icon search-site"></span></button>
+{{else if eq .Site.Search "pagefind"}}<div id="search" class="search" data-pagefind="{{.Root}}pagefind/"></div>
+{{end}}{{end}}
+{{define "bar-links"}}{{range $i, $l := .Links}}{{if .Menu}}<div class="switch">
+<button type="button" popovertarget="links-{{$i}}" aria-label="{{.Label}}">{{template "link-icon" .}}</button>
+<ul class="choices" id="links-{{$i}}" popover>
+{{range .Menu}}<li><a class="choice" href="{{.Href}}"{{template "new-tab" .}}>{{template "link-icon" .}}{{.Label}}</a></li>
+{{end}}</ul>
+</div>
+{{else if or .IconName .Icon}}<a href="{{.Href}}"{{template "new-tab" .}} aria-label="{{.Label}}" title="{{.Label}}">{{template "link-icon" .}}</a>
+{{else}}<a class="text-link" href="{{.Href}}"{{template "new-tab" .}}>{{.Label}}</a>
+{{end}}{{end}}{{end}}
+{{define "bar-pages-index"}}{{with .AZ}}<a href="{{.}}"{{if $.AZCurrent}} aria-current="page"{{end}} aria-label="{{t "A–Z"}}" title="{{t "A–Z"}}"><span class="icon a-z"></span></a>
+{{end}}{{end}}
+{{define "bar-tags"}}{{with .TagIndex}}<a href="{{.}}"{{if $.TagsCurrent}} aria-current="page"{{end}} aria-label="{{t "Tags"}}" title="{{t "Tags"}}"><span class="icon tags"></span></a>
+{{end}}{{end}}
+{{define "bar-languages"}}{{if .Site.SettingsButton}}{{else if eq (len .Languages) 1}}{{range .Languages}}<a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}" aria-label="{{.Name}}" title="{{.Name}}"><span class="icon language"></span></a>
+{{end}}{{else if .Languages}}<button type="button" popovertarget="languages" aria-label="{{t "Language"}}" title="{{t "Language"}}"><span class="icon language"></span></button>
+<ul class="languages" id="languages" popover>
+{{range .Languages}}<li><a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}">{{.Name}}</a></li>
+{{end}}</ul>
+{{end}}{{end}}
+{{define "bar-switches"}}{{if .Site.SettingsButton}}{{if or .Site.Menus .Languages}}{{template "settings" .}}
+{{end}}{{else if .Site.Switches}}{{template "switches" .Site}}
+{{end}}{{end}}
+{{define "new-tab"}}{{if .NewTab}} target="_blank" rel="noopener"{{end}}{{end}}
+{{define "link-icon"}}{{if .IconName}}<span class="icon {{.IconName}}"></span>{{else if .Icon}}<span class="icon" style="mask-image: url('{{.Icon}}')"></span>{{end}}{{end}}
 {{define "switches"}}<div class="switches" hidden>
 {{range .Menus}}{{$name := .Name}}<div class="switch">
 <button type="button"{{if eq $name "style"}} popovertarget="styles"{{end}} data-name="{{$name}}" data-label="{{.Label}}"><span class="icon {{$name}}"></span></button>

@@ -130,6 +130,16 @@ Without the list: all five.
 puts all of those buttons and the languages behind one.
 Without it:
 .Ic false .
+.It Ic icon-order
+The icons at the end of the top bar that come first, as a list; the rest follow.
+Each has the name of its key.
+Without it:
+.Ic search ,
+.Ic links ,
+.Ic pages-index ,
+.Ic tags ,
+.Ic translations ,
+.Ic switches .
 .El
 .Pp
 The tables come below all of the keys above, as a key below a table belongs to it.
@@ -173,6 +183,23 @@ It is needed.
 or a picture in
 .Pa static .
 Without it: readers see the title.
+.It Ic menu
+Several links behind the icon, in the place of
+.Ic url ;
+one
+.Ic [[links.menu]]
+table for each, with
+.Ic title ,
+.Ic url ,
+.Ic icon ,
+and
+.Ic new-tab .
+.It Ic new-tab
+.Ic true
+opens the link in a new tab, or all of its
+.Ic menu .
+Without it:
+.Ic false .
 .El
 .Ss [mermaid]
 .Bl -tag -width Ds

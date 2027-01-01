@@ -45,6 +45,8 @@ type Config struct {
 	Temperatures []string `toml:"temperatures"` // the same for those
 
 	SettingsButton bool `toml:"settings-button"` // one button for the Switches and the languages
+
+	IconOrder []string `toml:"icon-order"` // of theme.BarIcons: those that come first
 }
 
 // Translation is another language of the site. The translation of page.md is
@@ -54,15 +56,49 @@ type Translation struct {
 	Title    string `toml:"title"` // of the site; "" is the same as in its first language
 }
 
-// Link is a link of the site's own in the top bar.
+// Link is a link of the site's own in the top bar, or several behind one icon.
 type Link struct {
-	Title string `toml:"title"`
-	URL   string `toml:"url"`
-	Icon  string `toml:"icon"` // a name from theme.LinkIcons, or a picture in static/; "" shows the title
+	Title  string     `toml:"title"`
+	URL    string     `toml:"url"`
+	Icon   string     `toml:"icon"`    // a name from theme.LinkIcons, or a picture in static/; "" shows the title
+	Menu   []MenuLink `toml:"menu"`    // in the place of a URL
+	NewTab bool       `toml:"new-tab"` // opens in a tab of its own; with a Menu, all of it does
+}
+
+// MenuLink is one of the links behind an icon.
+type MenuLink struct {
+	Title  string `toml:"title"`
+	URL    string `toml:"url"`
+	Icon   string `toml:"icon"` // as in Link, beside the title
+	NewTab bool   `toml:"new-tab"`
 }
 
 // check finds what is missing or wrong in l.
 func (l Link) check() error {
+	if len(l.Menu) == 0 {
+		return MenuLink{Title: l.Title, URL: l.URL, Icon: l.Icon}.check()
+	}
+	if strings.TrimSpace(l.Title) == "" {
+		return errors.New("links: the one with a menu has no title")
+	}
+	if l.URL != "" {
+		return fmt.Errorf("links: %q can have a url or a menu, not both", l.Title)
+	}
+	if l.Icon == "" {
+		return fmt.Errorf("links: %q has a menu, so it needs an icon", l.Title)
+	}
+	if err := checkIcon(l.Title, l.Icon); err != nil {
+		return err
+	}
+	for _, m := range l.Menu {
+		if err := m.check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (l MenuLink) check() error {
 	if strings.TrimSpace(l.Title) == "" {
 		return fmt.Errorf("links: the one with url %q has no title", l.URL)
 	}
@@ -70,8 +106,12 @@ func (l Link) check() error {
 	if err != nil || !(u.Scheme == "mailto" && u.Opaque != "" || (u.Scheme == "http" || u.Scheme == "https") && u.Host != "") {
 		return fmt.Errorf("links: url %q of %q must start with https://, http:// or mailto:", l.URL, l.Title)
 	}
-	if l.Icon != "" && !filepath.IsLocal(filepath.FromSlash(l.Icon)) {
-		return fmt.Errorf("links: icon %q of %q must be a file in static/", l.Icon, l.Title)
+	return checkIcon(l.Title, l.Icon)
+}
+
+func checkIcon(title, icon string) error {
+	if icon != "" && !filepath.IsLocal(filepath.FromSlash(icon)) {
+		return fmt.Errorf("links: icon %q of %q must be a file in static/", icon, title)
 	}
 	return nil
 }
@@ -122,6 +162,9 @@ func Load(root string) (Config, error) {
 	}
 	if cfg.DropdownLevels < 0 {
 		return Config{}, fmt.Errorf("dropdown-levels = %d: must be 0 or more", cfg.DropdownLevels)
+	}
+	if err := CheckList("icon-order", cfg.IconOrder, theme.BarIcons); err != nil {
+		return Config{}, err
 	}
 	if err := CheckList("temperatures", cfg.Temperatures, theme.Temperatures); err != nil {
 		return Config{}, err

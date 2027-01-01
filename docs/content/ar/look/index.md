@@ -88,3 +88,12 @@ settings-button = true
 يفتح الزر قائمة فيها النمط ودرجة الحرارة والوضع و[لغات](../writing/languages.md)
 الموقع. ويبقى البحث وصفحة أ–ي والوسوم في أماكنها. وبدون JavaScript ليس فيه إلا
 اللغات، فلا يظهر الزر في موقع بلغة واحدة.
+
+### ترتيب الأيقونات
+
+يحدد [`icon-order`](../reference/configuration.md#-icon-order) أي الأيقونات تأتي
+أولا في الشريط:
+
+```toml
+icon-order = ["switches", "search"]
+```

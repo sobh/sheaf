@@ -201,19 +201,9 @@ func Run(opt Options) (*Result, error) {
 		}
 	}
 
-	var siteLinks []render.SiteLink
-	for _, l := range cfg.Links {
-		link := render.SiteLink{Label: l.Title, Href: l.URL}
-		if slices.Contains(theme.LinkIcons, l.Icon) {
-			link.IconName = l.Icon
-		} else if l.Icon != "" {
-			link.Icon = path.Clean(l.Icon)
-			if !inStatic(root, link.Icon) {
-				return nil, fmt.Errorf("%s: links: icon %q: no such file in static/, and sheaf's own are %s",
-					config.File, l.Icon, strings.Join(theme.LinkIcons, ", "))
-			}
-		}
-		siteLinks = append(siteLinks, link)
+	siteLinks, err := headerLinks(root, cfg.Links)
+	if err != nil {
+		return nil, err
 	}
 
 	for _, v := range versions {
@@ -293,7 +283,7 @@ func Run(opt Options) (*Result, error) {
 		v.renderer, err = render.New(look, v.tree, render.Site{
 			Title: v.title, Words: v.words, URL: base, AZ: cfg.AZ, Tags: len(v.tags) > 0, Search: cfg.Search,
 			Style: cfg.Style, Styles: styles, Custom: custom, Temperature: temperature, Temperatures: temperatures,
-			Light: light, Dark: dark, Switches: cfg.Switches, SettingsButton: cfg.SettingsButton, Links: siteLinks,
+			Light: light, Dark: dark, Switches: cfg.Switches, SettingsButton: cfg.SettingsButton, Icons: iconOrder(cfg.IconOrder), Links: siteLinks,
 			DropdownLevels: cfg.DropdownLevels, Dir: v.dir, Versions: known,
 		})
 		if err != nil {
@@ -588,4 +578,48 @@ func walkStatic(dir, prefix string, chain []string, add func(output.File, string
 		add(output.File{Path: rel, From: p}, "static/"+rel, "")
 	}
 	return nil
+}
+
+// iconOrder is first, and then the rest of the icons in their usual order.
+func iconOrder(first []string) []string {
+	order := slices.Clone(first)
+	for _, name := range theme.BarIcons {
+		if !slices.Contains(first, name) {
+			order = append(order, name)
+		}
+	}
+	return order
+}
+
+// headerLinks finds the icons of links, and of those in their menus.
+func headerLinks(root string, links []config.Link) ([]render.SiteLink, error) {
+	find := func(title, url, icon string, newTab bool) (render.SiteLink, error) {
+		link := render.SiteLink{Label: title, Href: url, NewTab: newTab}
+		if slices.Contains(theme.LinkIcons, icon) {
+			link.IconName = icon
+		} else if icon != "" {
+			link.Icon = path.Clean(icon)
+			if !inStatic(root, link.Icon) {
+				return link, fmt.Errorf("%s: links: icon %q: no such file in static/, and sheaf's own are %s",
+					config.File, icon, strings.Join(theme.LinkIcons, ", "))
+			}
+		}
+		return link, nil
+	}
+	var out []render.SiteLink
+	for _, l := range links {
+		link, err := find(l.Title, l.URL, l.Icon, l.NewTab)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range l.Menu {
+			item, err := find(m.Title, m.URL, m.Icon, l.NewTab || m.NewTab)
+			if err != nil {
+				return nil, err
+			}
+			link.Menu = append(link.Menu, item)
+		}
+		out = append(out, link)
+	}
+	return out, nil
 }

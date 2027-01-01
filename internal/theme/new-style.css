@@ -212,7 +212,7 @@ header li a[aria-current] { } /* The section that is open */
 .switch { } /* A button for readers, with its list */
 .switch > button { } /* The button itself */
 .settings-menu { } /* The same, when there is one for all */
-.choices { } /* The list: temperatures, modes, or styles */
+.choices { } /* The list: temperatures, modes, styles, or your links in a menu */
 .choice { } /* One of them; :has(:checked) is the one now, and [aria-current] the language */
 .switch-icon { } /* The picture of a choice */
 .languages { } /* The list of languages, with three or more */
