@@ -3,6 +3,7 @@ package load
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -36,6 +37,33 @@ func TestParseFrontMatter(t *testing.T) {
 	}
 	if string(p.Body) != "# Heading\n" || p.BodyLine != 7 {
 		t.Errorf("body=%q line=%d, want heading at line 7", p.Body, p.BodyLine)
+	}
+}
+
+func TestParseLanding(t *testing.T) {
+	var ps site.Problems
+	p, ok := Parse("index.md", []byte("---\nlayout: landing\nbuttons:\n  - title: Start\n    url: a.md\n  - {title: Code, url: b.md}\n---\n"), &ps)
+	if !ok || len(ps.List) != 0 {
+		t.Fatalf("problems: %v", ps.List)
+	}
+	want := []site.Button{{Title: "Start", URL: "a.md", Line: 4}, {Title: "Code", URL: "b.md", Line: 6}}
+	if p.Meta.Layout != site.Landing || !reflect.DeepEqual(p.Meta.Buttons, want) {
+		t.Errorf("meta = %+v", p.Meta)
+	}
+}
+
+func TestParseLandingProblems(t *testing.T) {
+	for _, c := range []struct{ front, want string }{
+		{"layout: post", `a.md:1: warning: layout: "post" is not one of landing; the page looks as usual`},
+		{"buttons: [{title: A, url: a.md}]", "a.md:2: warning: buttons: they show only with layout: landing"},
+		{"layout: landing\nbuttons:\n  - title: A", "a.md:4: buttons: each one needs a title and a url"},
+		{"layout: landing\nbuttons:\n  - url: a.md", "a.md:4: buttons: each one needs a title and a url"},
+	} {
+		var ps site.Problems
+		Parse("a.md", []byte("---\n"+c.front+"\n---\n"), &ps)
+		if len(ps.List) != 1 || ps.List[0].String() != c.want {
+			t.Errorf("%q: %v, want %s", c.front, ps.List, c.want)
+		}
 	}
 }
 
@@ -94,7 +122,7 @@ func TestPagesSkipsWhatIsNotAPage(t *testing.T) {
 		"public/index.md":       "# Output\n",
 	})
 	var ps site.Problems
-	pages, _, err := Pages(root, []string{"lists/scripts"}, []string{filepath.Join(root, "public")}, &ps)
+	pages, _, err := Pages(root, []string{"lists/scripts"}, []string{filepath.Join(root, "public"), filepath.Join(root, "theme"), filepath.Join(root, "static")}, nil, &ps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +199,7 @@ func TestParseYAMLErrorUsesFileLine(t *testing.T) {
 
 func TestPagesBadGlob(t *testing.T) {
 	var ps site.Problems
-	_, _, err := Pages(t.TempDir(), []string{"[x"}, nil, &ps)
+	_, _, err := Pages(t.TempDir(), []string{"[x"}, nil, nil, &ps)
 	if err == nil || !strings.Contains(err.Error(), `exclude "[x"`) {
 		t.Errorf("err = %v", err)
 	}
@@ -186,7 +214,7 @@ func TestPagesRelativeRoot(t *testing.T) {
 	})
 	t.Chdir(dir)
 	var ps site.Problems
-	pages, _, err := Pages("site", nil, []string{"site/./public", "site/nothing/../public"}, &ps)
+	pages, _, err := Pages("site", nil, []string{"site/./public", "site/nothing/../public"}, nil, &ps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +235,7 @@ func TestPagesUnreadableFileIsAProblem(t *testing.T) {
 		t.Skip(err)
 	}
 	var ps site.Problems
-	pages, found, err := Pages(root, nil, nil, &ps)
+	pages, found, err := Pages(root, nil, nil, nil, &ps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +259,7 @@ func TestPagesFoundCountsFailedButNotDrafts(t *testing.T) {
 		"draft.md": "---\ndraft: true\n---\n# Draft\n",
 	})
 	var ps site.Problems
-	pages, found, err := Pages(root, nil, nil, &ps)
+	pages, found, err := Pages(root, nil, nil, nil, &ps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +298,7 @@ func TestPagesSkipsFolderWithOutputMarker(t *testing.T) {
 		"plain/p.md":             "# Plain\n",
 	})
 	var ps site.Problems
-	pages, found, err := Pages(root, nil, nil, &ps)
+	pages, found, err := Pages(root, nil, nil, nil, &ps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,5 +309,40 @@ func TestPagesSkipsFolderWithOutputMarker(t *testing.T) {
 	sort.Strings(got)
 	if strings.Join(got, " ") != "index.md plain/p.md" || found != 2 {
 		t.Errorf("pages = %v, found %d; want index.md plain/p.md", got, found)
+	}
+}
+
+// A README.md is its folder's page, unless the folder has an index.md.
+func TestReadmeIsTheIndex(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"README.md":       "# Home\n",
+		"both/README.md":  "# About\n",
+		"both/index.md":   "# Both\n",
+		"small/readme.md": "# Small\n",
+		"draft/index.md":  "---\ndraft: true\n---\n# Later\n",
+		"draft/README.md": "# Now\n",
+		"a/my-README.md":  "# Other\n",
+	})
+	var ps site.Problems
+	pages, _, err := Pages(root, nil, nil, nil, &ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range pages {
+		got = append(got, p.Src+" "+p.Out)
+	}
+	sort.Strings(got)
+	want := []string{
+		"README.md index.html",
+		"a/my-README.md a/my-README.html",
+		"both/README.md both/README.html",
+		"both/index.md both/index.html",
+		"draft/README.md draft/index.html",
+		"small/readme.md small/index.html",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

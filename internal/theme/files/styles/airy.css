@@ -1,0 +1,60 @@
+/* Big plain headings, and tinted boxes */
+
+/* ==== Sizes and colours ==== */
+
+:root {
+	--radius: .3125rem; /* the corners of callouts and code: nearly square */
+}
+
+/* ==== The page and the bars ==== */
+
+/* More space between the lines */
+body { line-height: 1.55; }
+
+/* The top bar and the left part: a little darker than the page */
+body > header,
+.menu { background: var(--bg-subtle); }
+
+/* The page that is open: filled, with text that can be read on it */
+.menu a[aria-current="page"] { background: var(--accent-solid); color: var(--accent-contrast); }
+
+/* ==== Headings ==== */
+
+/* Large letters look better closer together */
+h1, h2, h3 { line-height: 1.15; letter-spacing: -.01em; }
+:is(h1, h2, h3):dir(rtl) { letter-spacing: normal; } /* Arabic letters join */
+/* Sizes are in em, so they grow with --text-size */
+h1 { font-size: 2.64em; }
+h2 { margin-top: 3.25rem; padding: 0; border: 0; font-size: 1.98em; } /* without the line of the shared layout */
+h3 { margin-top: 2.25rem; font-size: 1.421em; }
+
+/* ==== Links ==== */
+
+/* Under the pointer, the line below a link goes away */
+main a:hover { text-decoration: none; }
+
+/* ==== Callouts ==== */
+
+/* Each kind sets --callout-border to its own colour */
+.callout {
+	padding: .25rem 1rem;
+	border: var(--line-width) solid var(--callout-border);
+	border-radius: var(--radius);
+	background: var(--bg-subtle);
+}
+
+/* ==== Tables ==== */
+
+/* A line around each cell */
+:is(th, td) { padding: .5rem .75rem; border: var(--line-width) solid var(--border-primary); }
+/* The head */
+thead th { background: var(--bg-muted); }
+/* Every second row */
+tbody tr:nth-child(even) { background: var(--bg-block); }
+
+/* ==== Code ==== */
+
+/* In a sentence; in a link it keeps the colour of the link */
+:not(pre, a) > code { color: var(--syntax-constant); }
+/* A block of code */
+pre { border: var(--line-width) solid var(--border-primary); background: var(--bg-block); }

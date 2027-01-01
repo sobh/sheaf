@@ -1,0 +1,108 @@
+:root[data-style="cards"] {
+
+
+
+
+& {
+	--text-width: 100ch; 
+	--card-padding: 2.5rem; 
+	--main-gap: 1.5rem; 
+	--radius: .75rem; 
+	--bg-block: light-dark(var(--bg-subtle), var(--bg-muted)); 
+	--diagram-bg: light-dark(var(--bg-primary), var(--bg-panel)); 
+}
+
+
+
+
+body { background: light-dark(var(--bg-subtle), var(--bg-primary)); }
+
+
+main {
+	padding: 2rem var(--card-padding) 3rem; 
+	border-radius: var(--radius);
+	
+	background: light-dark(var(--bg-primary), var(--bg-panel));
+	box-shadow: 0 .125rem 1rem var(--shadow); 
+}
+
+
+
+
+:is(.menu, header li, body > aside) a { border-radius: .5rem; }
+
+
+:is(.menu a[aria-current="page"], header li a[aria-current], .site-links a[aria-current]) {
+	background: var(--accent-subtle);
+	color: var(--accent-fg);
+}
+
+
+
+
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.breadcrumbs > :not(.icon) { padding: .1rem .6rem; border-radius: .5rem; background: var(--bg-block); }
+.pager a { padding: .35rem .85rem; border-radius: .5rem; background: var(--bg-block); }
+
+:is(.breadcrumbs, .pager) a:hover { background: var(--accent-subtle); }
+
+
+
+
+h1 { margin-top: .5rem; font-size: 2.444em; }
+h2 { padding: 0; border: 0; font-size: 1.667em; } 
+
+
+
+
+.callout {
+	padding: .5rem 1.25rem;
+	border-radius: var(--radius);
+	background: var(--callout-bg);
+	color: var(--callout-fg);
+}
+
+
+.callout a { color: inherit; }
+.callout :is(pre, table) { color: var(--fg-primary); }
+
+
+
+
+table { border: var(--line-width) solid var(--border-muted); border-collapse: separate; border-spacing: 0; border-radius: var(--radius); }
+:is(th, td) { padding: .5rem 1rem; }
+
+:is(thead th, tbody tr:not(:last-child) td) { border-bottom: var(--line-width) solid var(--border-muted); }
+
+thead th { background: var(--accent-solid); color: var(--accent-contrast); }
+
+tbody tr:nth-child(even) { background: var(--bg-block); }
+
+
+
+
+:not(pre) > code { padding: .3em .6em; background: var(--bg-block); }
+:not(pre, a) > code { color: var(--syntax-constant); }
+
+.callout :not(pre) > code { background: color-mix(in srgb, var(--callout-fg) 12%, var(--callout-bg)); }
+.callout :not(pre, a) > code { color: color-mix(in srgb, var(--callout-fg) 70%, var(--fg-primary)); }
+
+thead th code { background: none; color: inherit; }
+.callout thead th > code { background: none; color: inherit; }
+
+pre { background: var(--bg-block); }
+
+
+
+
+@media not all and (min-width: 48rem) {
+	& {
+		--card-padding: 1rem;
+		--main-gap: 0rem;
+	}
+
+	
+	body { background: light-dark(var(--bg-primary), var(--bg-panel)); }
+	main { padding-block: 1rem 3rem; border-radius: 0; box-shadow: none; }
+}
+}

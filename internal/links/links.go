@@ -18,18 +18,42 @@ import (
 
 // Resolver resolves links between the pages under one root.
 type Resolver struct {
-	Root   string                // the root folder on disk
+	Root   string                // the pages' folder on disk
+	Static string                // the static folder on disk; its files are copied anyway
 	Pages  map[string]*site.Page // by Src
 	Assets map[string]bool       // linked files, slash paths from the root
+
+	index map[folder]*site.Page // its own page
+	place map[folder]*site.Page // the page at a place in a language
+	first string                // the folder of the first language, with "/"; "" when it has none
 }
+
+// folder is a folder, or the place of a page, in one language.
+type folder struct{ language, path string }
 
 // New indexes pages for resolving.
 func New(root string, pages []*site.Page) *Resolver {
-	r := &Resolver{Root: root, Pages: map[string]*site.Page{}, Assets: map[string]bool{}}
+	r := &Resolver{Root: root, Pages: map[string]*site.Page{}, Assets: map[string]bool{}, index: map[folder]*site.Page{}, place: map[folder]*site.Page{}}
 	for _, p := range pages {
 		r.Pages[p.Src] = p
+		if p.IsIndex() {
+			r.index[folder{p.Language, path.Dir(p.Place())}] = p
+		}
+		r.place[folder{p.Language, p.Place()}] = p
+		if p.Language == "" && languageFolder(p) != "" {
+			r.first = languageFolder(p)
+		}
 	}
 	return r
+}
+
+// languageFolder is the folder that p's language has, with "/", as in "ar/" for
+// ar/os/arch.md. It is "" for os/arch.md and os/arch.ar.md.
+func languageFolder(p *site.Page) string {
+	if l, ok := strings.CutSuffix(p.Src, "/"+p.Place()); ok {
+		return l + "/"
+	}
+	return ""
 }
 
 // Page rewrites the links and images of one page.
@@ -39,15 +63,20 @@ func (r *Resolver) Page(p *site.Page, ps *site.Problems) {
 			return ast.WalkContinue, nil
 		}
 		var dest *[]byte
+		line := 0
 		switch l := n.(type) {
 		case *ast.Link:
 			dest = &l.Destination
 		case *ast.Image:
 			dest = &l.Destination
+		case *markdown.Button: // from the front matter
+			dest, line = &l.Destination, l.Line
 		default:
 			return ast.WalkContinue, nil
 		}
-		line := markdown.Line(n, p.Body) + p.BodyLine - 1
+		if line == 0 {
+			line = markdown.Line(n, p.Body) + p.BodyLine - 1
+		}
 		*dest = []byte(r.resolve(p, string(*dest), line, ps))
 		return ast.WalkContinue, nil
 	})
@@ -88,14 +117,14 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 		return dest
 	}
 	dir := strings.HasSuffix(target, "/")
-	page := r.find(p, dir)
+	page := r.find(from, p, dir)
 	if page == nil {
 		full := filepath.Join(r.Root, filepath.FromSlash(p))
 		info, err := os.Stat(full)
 		switch {
 		case err != nil:
 		case info.IsDir():
-			ps.Errorf(from.Src, line, "link to %s: folder has no index.md", dest)
+			ps.Errorf(from.Src, line, "link to %s: folder has no index.md or README.md", dest)
 			return dest
 		case !dir && !strings.EqualFold(path.Ext(p), ".md"):
 			// A .md file that is not a page (a draft, excluded, or broken)
@@ -106,6 +135,26 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 			}
 			r.Assets[p] = true
 			return site.Rel(from.Out, p) + query + fragment(frag)
+		}
+		// static/ is copied to the top of the site, so its files have the
+		// same paths there as the pages do
+		place := strings.TrimPrefix(p, languageFolder(from))
+		if !dir && r.Static != "" {
+			for _, c := range []string{p, place} {
+				if regular(filepath.Join(r.Static, filepath.FromSlash(c))) {
+					return site.Rel(from.Out, c) + query + fragment(frag)
+				}
+			}
+		}
+		// A language in a folder of its own shares the files of the first one
+		if !dir && place != p && !strings.EqualFold(path.Ext(p), ".md") {
+			for _, c := range []string{place, r.first + place} {
+				full := filepath.Join(r.Root, filepath.FromSlash(c))
+				if regular(full) && r.publishable(c, full) {
+					r.Assets[c] = true
+					return site.Rel(from.Out, c) + query + fragment(frag)
+				}
+			}
 		}
 		what := "page"
 		// A trailing slash means a folder, whatever the name looks like
@@ -122,6 +171,11 @@ func (r *Resolver) resolve(from *site.Page, dest string, line int, ps *site.Prob
 		page.Backlinks = append(page.Backlinks, from)
 	}
 	return site.Rel(from.Out, page.Out) + query + fragment(frag)
+}
+
+func regular(file string) bool {
+	info, err := os.Stat(file)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // publishable reports whether the file at slash path p (on disk at full) may
@@ -148,21 +202,43 @@ func (r *Resolver) publishable(p, full string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-// find returns the page at slash path p: p itself, p.md, or p/index.md. A
-// path written with a trailing slash means only the folder's index.
-func (r *Resolver) find(p string, dir bool) *site.Page {
-	if p == "." {
-		return r.Pages["index.md"]
+// find returns the page that a link in from leads to, where p is the path from
+// the root: p itself, p.md, or the page of the folder p. A path written with a
+// trailing slash means only the folder. The page in from's own language comes
+// first, then the one that p names, then the one in the first language.
+func (r *Resolver) find(from *site.Page, p string, dir bool) *site.Page {
+	in := func(language, place string) *site.Page {
+		if !dir {
+			for _, c := range []string{place, place + ".md"} {
+				if page := r.place[folder{language, c}]; page != nil {
+					return page
+				}
+			}
+		}
+		return r.index[folder{language, place}]
 	}
-	if dir {
-		return r.Pages[p+"/index.md"]
+	place := strings.TrimPrefix(p, languageFolder(from))
+	if p+"/" == languageFolder(from) {
+		place = "." // the top of the language
 	}
-	for _, c := range []string{p, p + ".md", p + "/index.md"} {
-		if page, ok := r.Pages[c]; ok {
+	if from.Language != "" {
+		if page := in(from.Language, place); page != nil {
 			return page
 		}
 	}
-	return nil
+	if !dir {
+		for _, c := range []string{p, p + ".md"} {
+			if page := r.Pages[c]; page != nil {
+				return page
+			}
+		}
+	}
+	for _, page := range r.index { // ar/os/, from another language
+		if languageFolder(page) != "" && path.Dir(page.Src) == p {
+			return page
+		}
+	}
+	return in("", place)
 }
 
 func fragment(frag string) string {

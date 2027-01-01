@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"html/template"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/sobh/sheaf/internal/site"
 	"github.com/sobh/sheaf/internal/tags"
+	"github.com/sobh/sheaf/internal/words"
 )
 
 // Page is a generated page and its content.
@@ -34,8 +36,8 @@ type group struct {
 	Entries    []entry
 }
 
-var azTmpl = template.Must(template.New("az").Parse(`<h1>A–Z</h1>
-{{range .}}<h2 id="{{.ID}}">{{.Letter}}</h2>
+var azTmpl = template.Must(template.New("az").Parse(`<h1>{{.Title}}</h1>
+{{range .Groups}}<h2 id="{{.ID}}">{{.Letter}}</h2>
 <ul class="a-z">
 {{range .Entries}}<li><a href="{{.Href}}">{{.Label}}</a>{{with .Headings}}
 <ul>
@@ -45,9 +47,10 @@ var azTmpl = template.Must(template.New("az").Parse(`<h1>A–Z</h1>
 {{end}}`))
 
 // AZ lists every page A–Z by label, grouped by first letter, each with its
-// second-level headings, so a reader can find anything with Ctrl+F.
-func AZ(pages []*site.Page) Page {
-	p := &site.Page{Out: site.AZOut, Title: "A–Z", Description: "Every page and heading, A–Z."}
+// second-level headings, so a reader can find anything with Ctrl+F. dir is the
+// folder in the output of a translation, or "".
+func AZ(pages []*site.Page, w *words.Words, dir string) Page {
+	p := &site.Page{Out: path.Join(dir, site.AZOut), Title: w.T("A–Z"), Description: w.T("Every page and heading, A–Z.")}
 	byLetter := map[string]*group{}
 	for _, q := range pages {
 		letter := initial(q.Label())
@@ -56,7 +59,7 @@ func AZ(pages []*site.Page) Page {
 			g = &group{Letter: letter}
 			byLetter[letter] = g
 		}
-		e := entry{Label: q.Label(), Href: site.Rel(site.AZOut, q.Out)}
+		e := entry{Label: q.Label(), Href: site.Rel(p.Out, q.Out)}
 		for _, h := range q.Headings {
 			if h.Level == 2 {
 				e.Headings = append(e.Headings, entry{Label: h.Text, Href: e.Href + "#" + h.ID})
@@ -91,14 +94,21 @@ func AZ(pages []*site.Page) Page {
 	for _, g := range groups {
 		p.Headings = append(p.Headings, site.Heading{Level: 2, ID: g.ID, Text: g.Letter})
 	}
-	return Page{Page: p, Content: execute(azTmpl, groups), Label: "A–Z page"}
+	return Page{Page: p, Content: execute(azTmpl, struct {
+		Title  string
+		Groups []group
+	}{p.Title, groups}), Label: "A–Z page"}
 }
 
-// initial is a label's group: its first letter, upper case, or "#".
+// initial is a label's group: its first letter, upper case, or "#". An emoji in
+// front does not count.
 func initial(label string) string {
-	r, _ := utf8.DecodeRuneInString(label)
+	r, _ := utf8.DecodeRuneInString(site.SortKey(label))
 	if !unicode.IsLetter(r) {
 		return "#"
+	}
+	if strings.ContainsRune("أإآٱ", r) { // one letter, as in a dictionary
+		r = 'ا'
 	}
 	return string(unicode.ToUpper(r))
 }
@@ -126,14 +136,21 @@ type tagLink struct {
 	Count      int
 }
 
-var tagIndexTmpl = template.Must(template.New("tags").Parse(`<h1>Tags</h1>
-<ul class="tags">
-{{range .}}<li><a href="{{.Href}}">{{.Name}}</a> ({{.Count}})</li>
+var tagIndexTmpl = template.Must(template.New("tags").Parse(`<h1>{{.Title}}</h1>
+<input class="tag-filter" type="search" placeholder="{{.Filter}}" aria-label="{{.Filter}}" autocomplete="off" hidden>
+<ul class="all-tags">
+{{range .Tags}}<li><a href="{{.Href}}">{{.Name}} <span class="count">{{.Count}}</span></a></li>
 {{end}}</ul>
+<p class="no-tags" role="status" hidden>{{.None}}</p>
 `))
 
+type tagIndex struct {
+	Title, Filter, None string
+	Tags                []tagLink
+}
+
 type tagPage struct {
-	Name  string
+	Title string
 	Pages []tagEntry
 }
 
@@ -141,7 +158,7 @@ type tagEntry struct {
 	Label, Href, Description string
 }
 
-var tagTmpl = template.Must(template.New("tag").Parse(`<h1>Tagged {{.Name}}</h1>
+var tagTmpl = template.Must(template.New("tag").Parse(`<h1>{{.Title}}</h1>
 <ul class="tagged">
 {{range .Pages}}<li><a href="{{.Href}}">{{.Label}}</a>{{with .Description}} — {{.}}{{end}}</li>
 {{end}}</ul>
@@ -149,36 +166,32 @@ var tagTmpl = template.Must(template.New("tag").Parse(`<h1>Tagged {{.Name}}</h1>
 
 // Tags makes the tag index and one page per tag. With no tags, it makes
 // nothing.
-func Tags(idx []tags.Tag) []Page {
+func Tags(idx []tags.Tag, w *words.Words, dir string) []Page {
 	if len(idx) == 0 {
 		return nil
 	}
-	index := &site.Page{Out: site.TagIndexOut, Title: "Tags", Description: "Every tag, with its pages."}
+	index := &site.Page{Out: path.Join(dir, site.TagIndexOut), Title: w.T("Tags"), Description: w.T("Every tag, with its pages.")}
 	var links []tagLink
 	out := []Page{{Page: index, Label: "tag index"}}
 	for _, t := range idx {
 		links = append(links, tagLink{Name: t.Name, Href: site.Rel(site.TagIndexOut, tags.Out(t.Name)), Count: len(t.Pages)})
-		p := &site.Page{
-			Out:         tags.Out(t.Name),
-			Title:       "Tagged " + t.Name,
-			Description: count(len(t.Pages)) + " tagged " + t.Name + ".",
+		count := "{n} pages tagged {tag}."
+		if len(t.Pages) == 1 {
+			count = "1 page tagged {tag}."
 		}
-		data := tagPage{Name: t.Name}
+		p := &site.Page{
+			Out:         path.Join(dir, tags.Out(t.Name)),
+			Title:       w.T("Tagged {tag}", "tag", t.Name),
+			Description: w.T(count, "n", strconv.Itoa(len(t.Pages)), "tag", t.Name),
+		}
+		data := tagPage{Title: p.Title}
 		for _, q := range t.Pages {
 			data.Pages = append(data.Pages, tagEntry{Label: q.Label(), Href: site.Rel(p.Out, q.Out), Description: q.Description})
 		}
 		out = append(out, Page{Page: p, Content: execute(tagTmpl, data), Label: "tag page for " + strconv.Quote(t.Name)})
 	}
-	out[0].Content = execute(tagIndexTmpl, links)
+	out[0].Content = execute(tagIndexTmpl, tagIndex{index.Title, w.T("Filter tags"), w.T("No tag has this in its name."), links})
 	return out
-}
-
-// count is "1 page" or "n pages".
-func count(n int) string {
-	if n == 1 {
-		return "1 page"
-	}
-	return strconv.Itoa(n) + " pages"
 }
 
 func execute(t *template.Template, data any) []byte {

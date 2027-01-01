@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -171,6 +172,51 @@ func writeSite(t *testing.T, files map[string]string) string {
 	return root
 }
 
+// A landing page has the top bar, and none of what leads through the pages.
+func TestLandingPage(t *testing.T) {
+	root := writeSite(t, map[string]string{
+		"index.md":   "---\nlayout: landing\ndescription: All of it\nbuttons:\n  - title: Start\n    url: os/arch.md#setup\n---\n# Home\n\n## More\n",
+		"os/arch.md": "# Arch\n\n## Setup\n\n[Home](../index.md#home)\n",
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	res, err := Run(Options{Root: root, Out: out, Write: true})
+	if err != nil || len(problems(res)) != 0 {
+		t.Fatal(err, problems(res))
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	home := read("index.html")
+	for _, want := range []string{`<main class="landing">`, `<h1 id="home">Home</h1>`, `<a href="os/arch.html#setup">Start</a>`, `class="site-name"`, `id="site-nav"`, `data-pagefind-body`} {
+		if !strings.Contains(home, want) {
+			t.Errorf("the landing page lacks %s", want)
+		}
+	}
+	for _, not := range []string{"toc", `class="pager"`, `class="breadcrumbs"`, "<aside"} {
+		if strings.Contains(home, not) {
+			t.Errorf("the landing page has %s", not)
+		}
+	}
+	if arch := read("os/arch.html"); strings.Contains(arch, "landing") || !strings.Contains(arch, `class="backlinks"`) {
+		t.Error("another page changed")
+	}
+}
+
+func TestLandingButtonIsChecked(t *testing.T) {
+	root := writeSite(t, map[string]string{"index.md": "---\nlayout: landing\nbuttons:\n  - title: Start\n    url: nope.md\n---\n# Home\n"})
+	res, err := Run(Options{Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problems(res); len(got) != 1 || got[0] != "index.md:4: link to nope.md: no such page" {
+		t.Errorf("problems: %q", got)
+	}
+}
+
 func TestOutputClashes(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -234,6 +280,26 @@ func TestOutputClashes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Fonts are in static/fonts, and custom.css names them from the top of the site.
+func TestFontsInStaticAreBesideCustomCSS(t *testing.T) {
+	root := writeSite(t, map[string]string{
+		"sheaf.toml":                 "content = \"content\"",
+		"content/index.md":           "# Home\n",
+		"static/fonts/my-font.woff2": "font",
+		"theme/custom.css":           `@font-face { font-family: F; src: url("fonts/my-font.woff2"); }`,
+	})
+	out := filepath.Join(t.TempDir(), "public")
+	res, err := Run(Options{Root: root, Out: out, Write: true})
+	if err != nil || len(res.Problems.List) != 0 {
+		t.Fatalf("err = %v, problems = %v", err, res.Problems.List)
+	}
+	for file, want := range map[string]string{"fonts/my-font.woff2": "font", "custom.css": `url("fonts/my-font.woff2")`} {
+		if b, err := os.ReadFile(filepath.Join(out, file)); err != nil || !strings.Contains(string(b), want) {
+			t.Errorf("%s = %q, %v; want %q in it", file, b, err, want)
+		}
 	}
 }
 
@@ -301,7 +367,7 @@ func TestSiteWithoutRootIndexBuilds(t *testing.T) {
 	name := filepath.Base(root)
 	for _, want := range []string{
 		"<title>B – " + name + "</title>",
-		`<a class="brand" href="a.html">` + name + "</a>",
+		`<a class="site-name" href="a.html">` + name + "</a>",
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Errorf("b.html lacks %s", want)
@@ -328,8 +394,8 @@ func TestCountsPagesNotFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Pages != 2 || res.FailedPages != 1 {
-		t.Errorf("pages=%d failed=%d, want 2 and 1; problems: %q", res.Pages, res.FailedPages, problems(res))
+	if res.Pages != 2 {
+		t.Errorf("pages=%d, want 2; problems: %q", res.Pages, problems(res))
 	}
 	var onStyle bool
 	for _, p := range problems(res) {
@@ -347,8 +413,8 @@ func TestBuiltInClashWithStaticNamesBuiltInTheme(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"static/style.css: style.css is also made by the built-in theme"}
-	if got := problems(res); !slices.Equal(got, want) || res.FailedPages != 0 {
-		t.Errorf("problems = %q failed=%d, want %q and 0", got, res.FailedPages, want)
+	if got := problems(res); !slices.Equal(got, want) {
+		t.Errorf("problems = %q, want %q", got, want)
 	}
 }
 
@@ -442,7 +508,7 @@ func TestBrokenStaticSymlinkIsAProblem(t *testing.T) {
 
 func TestTagsAZAndSitemap(t *testing.T) {
 	root := writeSite(t, map[string]string{
-		"sheaf.toml":     "url = \"https://x.org/\"\nsections = [\"docs\", \"nope\"]\n",
+		"sheaf.toml":     "url = \"https://x.org/\"\ntags = true\nsections = [\"docs\", \"nope\"]\n",
 		"index.md":       "# Home\n",
 		"docs/index.md":  "---\ntags: [Docs]\n---\n# Docs\n",
 		"docs/a.md":      "---\ntags: [Open BSD]\n---\n# Alpha\n\n## Setup\n",
@@ -470,7 +536,7 @@ func TestTagsAZAndSitemap(t *testing.T) {
 	if docs := read("tags/docs.html"); !strings.Contains(docs, `<a href="../docs/deep/b.html">Beta</a>`) {
 		t.Errorf("tags/docs.html:\n%s", docs)
 	}
-	if idx := read("tags.html"); !strings.Contains(idx, `<a href="tags/open-bsd.html">open-bsd</a> (1)`) {
+	if idx := read("tags.html"); !strings.Contains(idx, `<a href="tags/open-bsd.html">open-bsd <span class="count">1</span></a>`) {
 		t.Errorf("tags.html:\n%s", idx)
 	}
 	if az := read("a-z.html"); !strings.Contains(az, `<a href="docs/a.html#setup">Setup</a>`) {
@@ -524,8 +590,9 @@ func buildSite(t *testing.T, files map[string]string, write bool) (*Result, stri
 
 func TestTagNamedIndexKeepsTheTagIndex(t *testing.T) {
 	res, out, err := buildSite(t, map[string]string{
-		"index.md": "---\ntags: [index]\n---\n# Home\n",
-		"a.md":     "---\ntags: [Linux]\n---\n# Alpha\n",
+		"sheaf.toml": "tags = true\n",
+		"index.md":   "---\ntags: [index]\n---\n# Home\n",
+		"a.md":       "---\ntags: [Linux]\n---\n# Alpha\n",
 	}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -541,7 +608,7 @@ func TestTagNamedIndexKeepsTheTagIndex(t *testing.T) {
 		return string(b)
 	}
 	idx := read("tags.html")
-	for _, want := range []string{"<h1>Tags</h1>", `<a href="tags/index.html">index</a> (2)`, `<a href="tags/linux.html">linux</a> (1)`} {
+	for _, want := range []string{"<h1>Tags</h1>", `<a href="tags/index.html">index <span class="count">2</span></a>`, `<a href="tags/linux.html">linux <span class="count">1</span></a>`} {
 		if !strings.Contains(idx, want) {
 			t.Errorf("tags.html lacks %s in\n%s", want, idx)
 		}
@@ -746,7 +813,7 @@ func TestURLPathIsEscapedEverywhere(t *testing.T) {
 // draft or a page that failed to load is in no tag, A–Z or sitemap output.
 func TestDraftsAndBadPagesStayOutOfEveryOutput(t *testing.T) {
 	files := map[string]string{
-		"sheaf.toml":        "url = \"https://x.org/\"\n",
+		"sheaf.toml":        "url = \"https://x.org/\"\ntags = true\n",
 		"index.md":          "# Home\n",
 		"notes/index.md":    "---\ndraft: true\ntags: [secret]\n---\n# Secret Notes\n",
 		"notes/child.md":    "# Child Page\n",
@@ -765,8 +832,8 @@ func TestDraftsAndBadPagesStayOutOfEveryOutput(t *testing.T) {
 	if got := problems(res); len(got) != 1 || !strings.HasPrefix(got[0], "bad.md:2: front matter:") {
 		t.Errorf("check problems = %v", got)
 	}
-	if res.FailedPages != 1 || res.Pages != 6 {
-		t.Errorf("check: pages = %d, failed = %d; want 6, 1", res.Pages, res.FailedPages)
+	if res.Pages != 6 {
+		t.Errorf("check: pages = %d, want 6", res.Pages)
 	}
 	// write mode, without the bad page
 	delete(files, "bad.md")
@@ -863,5 +930,707 @@ func TestCheckDoesNotRenderDiagrams(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(err) {
 		t.Error("check ran the diagram command")
+	}
+}
+
+// With content = "…" only pages live in that folder; the settings, static/,
+// theme/ and the output stay beside it.
+func TestContentFolder(t *testing.T) {
+	res, out, err := buildSite(t, map[string]string{
+		"sheaf.toml":             "content = \"content\"\n",
+		"content/index.md":       "# Home\n\n[Guide](guide/index.md) ![Hill](images/hill.svg)\n",
+		"content/guide/index.md": "# Guide\n\n![Hill](../images/hill.svg) [Root](/images/hill.svg)\n",
+		"content/theme/index.md": "# Theme\n\nAn ordinary folder in here.\n",
+		"static/images/hill.svg": "<svg/>",
+		"theme/extra.css":        "a{}",
+		"outside.md":             "# Not a page\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Problems.Sorted() {
+		t.Errorf("problem: %s", p)
+	}
+	if res.Pages != 3 {
+		t.Errorf("pages = %d, want 3", res.Pages)
+	}
+	for _, name := range []string{"index.html", "guide/index.html", "theme/index.html", "images/hill.svg", "extra.css"} {
+		if _, err := os.Stat(filepath.Join(out, name)); err != nil {
+			t.Errorf("missing %s", name)
+		}
+	}
+	for _, name := range []string{"outside.html", "content"} {
+		if _, err := os.Stat(filepath.Join(out, name)); err == nil {
+			t.Errorf("%s should not be written", name)
+		}
+	}
+	guide := readOut(t, out, "guide/index.html")
+	if n := strings.Count(guide, `"../images/hill.svg"`); n != 2 {
+		t.Errorf("links to the static file = %d, want 2", n)
+	}
+}
+
+// Problems name files from the root, so that an editor can open them.
+func TestContentFolderProblemsNameTheFile(t *testing.T) {
+	res, _, err := buildSite(t, map[string]string{
+		"sheaf.toml":       "content = \"content\"\ntags = true\n",
+		"content/index.md": "# Home\n\n[Gone](gone.md)\n",
+		"content/bad.md":   "---\ntitle: [\n---\n",
+		"content/tags.md":  "---\ntags: [a]\n---\n",
+	}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, p := range res.Problems.List {
+		got[p.File] = true
+	}
+	for _, name := range []string{"content/index.md", "content/bad.md", "content/tags.md"} {
+		if !got[name] {
+			t.Errorf("no problem is filed under %s: %v", name, got)
+		}
+	}
+}
+
+func TestContentFolderMustBeAFolderInTheRoot(t *testing.T) {
+	for _, value := range []string{"missing", "../elsewhere", "/tmp", "file"} {
+		_, _, err := buildSite(t, map[string]string{
+			"sheaf.toml": "content = \"" + value + "\"\n",
+			"index.md":   "# Home\n",
+			"file":       "",
+		}, false)
+		if err == nil || !strings.Contains(err.Error(), "content") {
+			t.Errorf("content = %q: err = %v, want one naming content", value, err)
+		}
+	}
+}
+
+func TestSwitches(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"sheaf.toml": "style = \"airy\"\ntemperature = \"cold\"\nswitches = [\"mode\", \"temperature\", \"style\"]\n",
+		"index.md":   "# Home\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := readOut(t, out, "index.html")
+	for _, want := range []string{
+		`data-style="airy" data-temperature="cold"`,
+		`@import url("temperature.css") layer(sheaf);`,
+		`@import url("styles/plain.css") layer(sheaf);`,
+		`data-styles="plain airy compact cards"`,
+		`data-switches="mode temperature style"`,
+		`<div class="switches" hidden>`,
+		`<button type="button" popovertarget="styles" data-name="style" data-label="Style">`,
+		`<button type="button" data-name="temperature" data-label="Temperature">`,
+		`<button type="button" data-name="mode" data-label="Mode">`,
+		`<form class="choices" id="styles" autocomplete="off" popover>`, `<form class="choices" autocomplete="off">`,
+		`name="style" value="plain"`, `name="temperature" value="hot"`, `name="mode" value="system"`,
+		`content="#f3f8ff" media="(prefers-color-scheme: light)"`,
+		`content="#0e1722" media="(prefers-color-scheme: dark)"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index.html lacks %s", want)
+		}
+	}
+	readOut(t, out, "temperature.css")
+}
+
+// "styles" says which ones a reader can choose, and in which order.
+func TestStylesOffered(t *testing.T) {
+	for _, c := range []struct{ config, want, fails string }{
+		{"", "plain airy compact cards mine", ""},
+		{"styles = [\"mine\", \"plain\"]\n", "mine plain", ""},
+		{"styles = [\"mine\", \"plain\"]\nstyle = \"plain\"\n", "mine plain", ""},
+		{"styles = [\"mine\", \"gone\"]\n", "", `sheaf.toml: styles: "gone" is not one of plain, airy, compact, cards, mine`},
+		{"styles = [\"mine\"]\nstyle = \"cards\"\n", "", `sheaf.toml: style: "cards" is not one of mine`},
+		{"styles = [\"mine\", \"mine\"]\n", "", `sheaf.toml: styles: "mine" is there twice`},
+	} {
+		_, out, err := buildSite(t, map[string]string{
+			"sheaf.toml": c.config + "switches = [\"style\"]\n", "index.md": "# Home\n", "theme/styles/mine.css": "h1 { margin: 0; }\n",
+		}, true)
+		if c.fails != "" {
+			if err == nil || err.Error() != c.fails {
+				t.Errorf("%q: got %v, want %s", c.config, err, c.fails)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := readOut(t, out, "index.html")
+		if !strings.Contains(html, `data-styles="`+c.want+`"`) {
+			t.Errorf("%q: the styles are not %s", c.config, c.want)
+		}
+		first := "cards"
+		if c.config != "" {
+			first = strings.Fields(c.want)[0]
+		}
+		if strings.Contains(c.config, "\nstyle = ") {
+			first = "plain"
+		}
+		if !strings.Contains(html, `data-style="`+first+`"`) {
+			t.Errorf("%q: the first style is not %s", c.config, first)
+		}
+		if _, err := os.Stat(filepath.Join(out, "styles", "airy.css")); (err == nil) != (c.config == "") {
+			t.Errorf("%q: airy.css is there = %v", c.config, err == nil)
+		}
+	}
+}
+
+// "temperatures" does the same for those, and "neutral" stays the first that a
+// reader sees when it is one of them.
+func TestTemperaturesOffered(t *testing.T) {
+	const all = "cold cool neutral warm hot"
+	for _, c := range []struct{ config, want, first, fails string }{
+		{"", all, "neutral", ""},
+		{"temperatures = [\"cool\", \"neutral\", \"warm\"]\n", "cool neutral warm", "neutral", ""},
+		{"temperatures = [\"warm\", \"cool\"]\n", "warm cool", "warm", ""},
+		{"temperatures = [\"warm\", \"cool\"]\ntemperature = \"cool\"\n", "warm cool", "cool", ""},
+		{"temperatures = [\"warm\"]\ntemperature = \"hot\"\n", "", "", `sheaf.toml: temperature: "hot" is not one of warm`},
+		{"temperatures = [\"warm\", \"boiling\"]\n", "", "", `sheaf.toml: temperatures: "boiling" is not one of cold, cool, neutral, warm, hot`},
+		{"temperatures = [\"warm\", \"warm\"]\n", "", "", `sheaf.toml: temperatures: "warm" is there twice`},
+	} {
+		_, out, err := buildSite(t, map[string]string{"sheaf.toml": c.config + "switches = [\"temperature\"]\n", "index.md": "# Home\n"}, true)
+		if c.fails != "" {
+			if err == nil || err.Error() != c.fails {
+				t.Errorf("%q: got %v, want %s", c.config, err, c.fails)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := readOut(t, out, "index.html")
+		for _, want := range []string{`data-temperatures="` + c.want + `"`, `data-temperature="` + c.first + `"`} {
+			if !strings.Contains(html, want) {
+				t.Errorf("%q: index.html lacks %s", c.config, want)
+			}
+		}
+		for _, name := range strings.Fields(all) {
+			offered := slices.Contains(strings.Fields(c.want), name)
+			if strings.Contains(html, `name="temperature" value="`+name+`"`) != offered {
+				t.Errorf("%q: %s is in the list = %v", c.config, name, !offered)
+			}
+		}
+	}
+}
+
+// One button can hold all that a reader can choose. The languages in it are
+// links, so it is there without a script when the site has them.
+func TestSettingsButton(t *testing.T) {
+	const on, switches, arabic = "settings-button = true\n", "switches = [\"mode\", \"style\"]\n", "\n[[translations]]\nlanguage = \"ar\"\n"
+	for _, c := range []struct {
+		config     string
+		has, lacks []string
+	}{
+		{switches + arabic, []string{`<div class="switch">`, `class="icon language"`}, []string{`id="settings"`}},
+		{on + switches + arabic, []string{
+			`<div class="settings-menu switch">`, `popovertarget="settings" aria-label="Settings"`, `<form class="switches" autocomplete="off" hidden>`,
+			`name="mode" value="dark"`, `name="style" value="airy"`, `<span class="choice" aria-current="true">English</span>`,
+			`<a class="choice" href="ar/index.html" hreflang="ar" lang="ar">العربية</a>`,
+		}, []string{`class="icon language"`, `<div class="switch">`, `id="styles"`}},
+		{on + switches, []string{`<div class="settings-menu switch" hidden>`}, []string{"Language"}},
+		{on + arabic, []string{`<div class="settings-menu switch">`}, []string{`class="switches"`}},
+		{on, nil, []string{`id="settings"`}},
+	} {
+		_, out, err := buildSite(t, map[string]string{"sheaf.toml": c.config, "index.md": "# Home\n", "index.ar.md": "# البداية\n"}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := readOut(t, out, "index.html")
+		for _, want := range c.has {
+			if !strings.Contains(html, want) {
+				t.Errorf("%q: index.html lacks %s", c.config, want)
+			}
+		}
+		for _, no := range c.lacks {
+			if strings.Contains(html, no) {
+				t.Errorf("%q: index.html has %s", c.config, no)
+			}
+		}
+	}
+}
+
+func TestNoSwitchesNoScript(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{"index.md": "# Home\n"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := readOut(t, out, "index.html")
+	for _, no := range []string{"switch.js", "switches"} {
+		if strings.Contains(html, no) {
+			t.Errorf("index.html has %s, which no setting asked for", no)
+		}
+	}
+	if !strings.Contains(html, `data-style="cards" data-temperature="neutral"`) {
+		t.Error("the default look is not cards, neutral")
+	}
+	readOut(t, out, "temperature.css")
+}
+
+// A palette without the five greys keeps its own, unless sheaf.toml asks.
+func TestNoDefaultTemperatureWithoutGreys(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"theme/colors.css": ":root {\n\t--bg-primary: #ffffff;\n}\n",
+		"index.md":         "# Home\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(readOut(t, out, "index.html"), "temperature") {
+		t.Error("index.html has a temperature, which the palette does not")
+	}
+}
+
+func TestTemperatureNeedsAPaletteWithOne(t *testing.T) {
+	_, _, err := buildSite(t, map[string]string{
+		"sheaf.toml":       "temperature = \"cold\"\n",
+		"theme/colors.css": ":root {\n\t--bg-primary: #ffffff;\n}\n",
+		"index.md":         "# Home\n",
+	}, false)
+	if err == nil || !strings.Contains(err.Error(), "temperature") {
+		t.Errorf("err = %v, want one naming temperature", err)
+	}
+}
+
+// An icon says nothing to a screen reader, so each link keeps its name.
+func TestSiteLinksAreNamedIcons(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{"sheaf.toml": "tags = true\n", "index.md": "---\ntags: [x]\n---\n\n# Home\n"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := readOut(t, out, "index.html")
+	for _, want := range []string{
+		`<a href="a-z.html" aria-label="A–Z" title="A–Z"><span class="icon a-z"></span></a>`,
+		`<a href="tags.html" aria-label="Tags" title="Tags"><span class="icon tags"></span></a>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index.html lacks %s", want)
+		}
+	}
+}
+
+// The site's own links come before sheaf's. One without an icon is words, which
+// a phone has in the menu.
+func TestHeaderLinks(t *testing.T) {
+	files := map[string]string{
+		"sheaf.toml": "[[links]]\ntitle = \"Git\"\nurl = \"https://git.example/?a=1&b=2\"\nicon = \"images/my git.svg\"\n\n" +
+			"[[links]]\ntitle = \"Blog\"\nurl = \"https://blog.example\"\n",
+		"static/images/my git.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+		"docs/index.md":            "# Docs\n",
+		"index.md":                 "# Home\n",
+	}
+	_, out, err := buildSite(t, files, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := readOut(t, out, "docs/index.html")
+	for _, want := range []string{
+		`<nav class="site-links" aria-label="Site">
+<a href="https://git.example/?a=1&amp;b=2" aria-label="Git" title="Git"><span class="icon" style="mask-image: url('../images/my%20git.svg')"></span></a>
+<a class="text-link" href="https://blog.example">Blog</a>
+<button class="open-search"`,
+		`<ul class="menu-links">
+<li><a href="https://blog.example">Blog</a></li>
+</ul>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("docs/index.html lacks %s", want)
+		}
+	}
+
+	delete(files, "static/images/my git.svg")
+	if _, _, err := buildSite(t, files, true); err == nil || !strings.Contains(err.Error(), `"images/my git.svg": no such file in static/`) {
+		t.Errorf("err = %v, want one naming the icon", err)
+	}
+
+	_, out, err = buildSite(t, map[string]string{"index.md": "# Home\n"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if html := readOut(t, out, "index.html"); strings.Contains(html, "menu-links") {
+		t.Error("a site without links has a list for them")
+	}
+}
+
+// An icon that sheaf has needs no file: its class takes the picture from CSS.
+func TestHeaderLinkWithOwnIcon(t *testing.T) {
+	config := func(icon string) map[string]string {
+		return map[string]string{
+			"sheaf.toml": "[[links]]\ntitle = \"Code\"\nurl = \"https://code.example\"\nicon = \"" + icon + "\"\n",
+			"index.md":   "# Home\n",
+		}
+	}
+	for _, icon := range []string{"github", "gitlab", "codeberg", "forgejo", "sourcehut", "git", "blog"} {
+		_, out, err := buildSite(t, config(icon), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := readOut(t, out, "index.html")
+		if want := `<a href="https://code.example" aria-label="Code" title="Code"><span class="icon ` + icon + `"></span></a>`; !strings.Contains(html, want) {
+			t.Errorf("index.html lacks %s", want)
+		}
+		if strings.Contains(html, "menu-links") {
+			t.Errorf("the link with the icon %s is also in the menu, as words", icon)
+		}
+	}
+	if _, _, err := buildSite(t, config("gihub"), true); err == nil || !strings.Contains(err.Error(), "no such file in static/, and sheaf's own are github, gitlab, codeberg, forgejo, sourcehut, git, blog") {
+		t.Errorf("err = %v, want one with the icons there are", err)
+	}
+}
+
+func TestSiteStyle(t *testing.T) {
+	files := map[string]string{
+		"sheaf.toml":             "style = \"ocean\"\nswitches = [\"style\"]\n",
+		"theme/styles/ocean.css": ":root { --radius: 0; }\n",
+		"theme/custom.css":       ":root { --text-width: 50rem; }\n",
+		"docs/index.md":          "# Docs\n",
+		"index.md":               "# Home\n",
+	}
+	_, out, err := buildSite(t, files, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := readOut(t, out, "docs/index.html")
+	for _, want := range []string{
+		`data-style="ocean"`,
+		`data-styles="plain airy compact cards ocean"`,
+		`@import url("../styles/ocean.css") layer(sheaf);`,
+		`<link rel="stylesheet" href="../custom.css">`,
+		`name="style" value="ocean"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("docs/index.html lacks %s", want)
+		}
+	}
+	if css := readOut(t, out, "styles/ocean.css"); !strings.Contains(css, `:root[data-style="ocean"] {`) {
+		t.Errorf("styles/ocean.css = %s", css)
+	}
+	if css := readOut(t, out, "custom.css"); css != files["theme/custom.css"] {
+		t.Errorf("custom.css = %s", css)
+	}
+
+	// Without the menu, only the site's own style is written and loaded
+	files["sheaf.toml"] = "style = \"ocean\"\n"
+	_, out, err = buildSite(t, files, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if html := readOut(t, out, "index.html"); strings.Contains(html, "cards") {
+		t.Error("index.html names a style that it does not use")
+	}
+	if _, err := os.Stat(filepath.Join(out, "styles", "cards.css")); err == nil {
+		t.Error("styles/cards.css is written, but not used")
+	}
+}
+
+func TestSiteStyleFolder(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"sheaf.toml":                         "style = \"ocean\"\n",
+		"theme/styles/ocean/text.css":        "h1 { background: url(images/wave.svg); }\n",
+		"theme/styles/ocean/images/wave.svg": "<svg/>",
+		"index.md":                           "# Home\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if css := readOut(t, out, "styles/ocean.css"); !strings.Contains(css, `url("ocean/images/wave.svg")`) {
+		t.Errorf("styles/ocean.css = %s", css)
+	}
+	readOut(t, out, "styles/ocean/images/wave.svg")
+	if _, err := os.Stat(filepath.Join(out, "styles", "ocean", "text.css")); err == nil {
+		t.Error("a part of the style is also written by itself")
+	}
+}
+
+func TestUnknownStyle(t *testing.T) {
+	_, _, err := buildSite(t, map[string]string{"sheaf.toml": "style = \"fancy\"\n", "index.md": "# Home\n"}, false)
+	if err == nil || err.Error() != `sheaf.toml: style: "fancy" is not one of plain, airy, compact, cards` {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A folder's README.md does all that an index.md does: its name and place in the
+// menu, its tags, and links to the folder.
+func TestReadmeAsIndex(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"sheaf.toml":     "tags = true\n",
+		"README.md":      "# Home\n\n[Dir](os/) [Bare](os) [File](os/README.md)\n",
+		"os/README.md":   "---\ntags: [systems]\n---\n# Operating Systems\n\n[Up](../) [Top](/)\n",
+		"os/arch.md":     "# Arch\n\n[Up](README.md)\n",
+		"both/index.md":  "# Both\n\n[About](README.md)\n",
+		"both/README.md": "# About\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, wants := range map[string][]string{
+		"index.html": {
+			`<title>Home</title>`,
+			`<a href="os/index.html">Dir</a> <a href="os/index.html">Bare</a> <a href="os/index.html">File</a>`,
+			`<li><a href="os/index.html">Operating Systems</a></li>`,
+		},
+		"os/index.html":    {`<a href="../index.html">Up</a> <a href="../index.html">Top</a>`},
+		"os/arch.html":     {`<a href="index.html">Up</a>`, `<a href="../tags/systems.html" rel="tag">`, `<a href="index.html">Operating Systems</a>`},
+		"both/index.html":  {`<a href="README.html">About</a>`},
+		"both/README.html": {`<a href="index.html">Both</a>`},
+	} {
+		html := readOut(t, out, name)
+		for _, want := range wants {
+			if !strings.Contains(html, want) {
+				t.Errorf("%s lacks %s", name, want)
+			}
+		}
+	}
+}
+
+// A section in the top bar drops down what is in it, as deep as sheaf.toml says.
+func TestDropdowns(t *testing.T) {
+	files := map[string]string{
+		"index.md":                "# Home\n",
+		"mobile/index.md":         "# Mobile\n",
+		"mobile/android/index.md": "# Android\n",
+		"mobile/android/setup.md": "# Setup\n",
+		"mobile/ios/build.md":     "# Build\n",
+		"empty/index.md":          "# Alone\n",
+	}
+	header := func(config string) string {
+		t.Helper()
+		files["sheaf.toml"] = config
+		_, out, err := buildSite(t, files, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html, _, _ := strings.Cut(readOut(t, out, "mobile/android/setup.html"), "</header>")
+		return html
+	}
+	one := `<li><a href="../index.html" aria-current="true">Mobile</a>
+<div class="dropdown"><ul>
+<li><a href="index.html">Android</a></li>
+<li><a href="../ios/build.html">Ios</a></li>
+</ul></div></li>`
+	two := `<div class="dropdown"><ul>
+<li><a href="index.html">Android</a><ul>
+<li><a href="setup.html" aria-current="page">Setup</a></li>
+</ul></li>
+<li><span>Ios</span><ul>
+<li><a href="../ios/build.html">Build</a></li>
+</ul></li>
+</ul></div>`
+	for config, want := range map[string]string{"": one, "dropdown-levels = 1\n": one, "dropdown-levels = 2\n": two, "dropdown-levels = 9\n": two} {
+		if html := header(config); !strings.Contains(html, want) {
+			t.Errorf("%q: the top bar lacks\n%s\nin\n%s", config, want, html)
+		}
+	}
+	if html := header(""); strings.Count(html, "dropdown") != 1 {
+		t.Error("a section with only its own page drops down")
+	}
+	if html := header("dropdown-levels = 0\n"); strings.Contains(html, "dropdown") {
+		t.Error("dropdown-levels = 0 still has dropdowns")
+	}
+	files["sheaf.toml"] = "dropdown-levels = -1\n"
+	if _, _, err := buildSite(t, files, true); err == nil || !strings.Contains(err.Error(), "dropdown-levels") {
+		t.Errorf("err = %v, want one naming dropdown-levels", err)
+	}
+}
+
+// "separator: true" puts a line above a page or a folder in the dropdown.
+func TestDropdownSeparator(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"index.md":      "# Home\n",
+		"os/a.md":       "# A\n",
+		"os/b.md":       "---\nseparator: true\n---\n# B\n",
+		"os/c/index.md": "---\nseparator: true\n---\n# C\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<div class="dropdown"><ul>
+<li><a href="os/a.html">A</a></li>
+<li class="separator"><a href="os/b.html">B</a></li>
+<li class="separator"><a href="os/c/index.html">C</a></li>
+</ul></div>`
+	if html := readOut(t, out, "index.html"); !strings.Contains(html, want) {
+		t.Errorf("index.html lacks\n%s", want)
+	}
+}
+
+// Headings of the third level are in a part that closes, under the one of the
+// second level; the list has a button to close all of them, for the script.
+func TestHeadingsCollapse(t *testing.T) {
+	_, out, err := buildSite(t, map[string]string{
+		"index.md": "# Home\n\n### Early\n\n## One\n\n### In one\n\n### Also\n\n#### Deep\n\n## Two\n",
+		"flat.md":  "# Flat\n\n## One\n\n## Two\n",
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := `<ul>
+<li class="toc-3"><a href="#early">Early</a></li>
+<li class="toc-2"><details open><summary><a href="#one">One</a></summary>
+<ul>
+<li class="toc-3"><a href="#in-one">In one</a></li>
+<li class="toc-3"><a href="#also">Also</a></li>
+</ul></details></li>
+<li class="toc-2"><a href="#two">Two</a></li>
+</ul>`
+	html := readOut(t, out, "index.html")
+	if n := strings.Count(html, list); n != 2 {
+		t.Errorf("the list is there %d times, want 2, at the right and on a narrow screen:\n%s", n, html)
+	}
+	button := `<button class="toc-toggle" type="button" aria-label="Collapse all" title="Collapse all" hidden><span class="icon collapse-all"></span></button>`
+	if strings.Count(html, button) != 1 {
+		t.Errorf("index.html lacks %s", button)
+	}
+	if flat := readOut(t, out, "flat.html"); strings.Contains(flat, "toc-toggle") {
+		t.Error("a page with nothing to close has the button")
+	}
+}
+
+func TestLineNumbersSetting(t *testing.T) {
+	for config, want := range map[string]bool{"": true, "line-numbers = true\n": true, "line-numbers = false\n": false} {
+		_, out, err := buildSite(t, map[string]string{"sheaf.toml": config, "index.md": "# Home\n\n```go\na\nb\n```\n"}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(readOut(t, out, "index.html"), "line-numbers"); got != want {
+			t.Errorf("%q: numbered = %v, want %v", config, got, want)
+		}
+	}
+}
+
+// Tags show only when the site asks for them, and has one. Search knows them in
+// any case.
+func TestTagsSetting(t *testing.T) {
+	tagged, plain := "---\ntags: [linux]\n---\n# Home\n", "# Home\n"
+	for _, c := range []struct {
+		config, page string
+		want         bool
+	}{
+		{"", tagged, false},
+		{"tags = false\n", tagged, false},
+		{"tags = true\n", tagged, true},
+		{"tags = true\n", plain, false},
+	} {
+		_, out, err := buildSite(t, map[string]string{"sheaf.toml": c.config, "index.md": c.page}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := readOut(t, out, "index.html")
+		for _, part := range []string{`href="tags.html"`, `class="page-tags"`} {
+			if got := strings.Contains(html, part); got != c.want {
+				t.Errorf("%q, %q: %s = %v, want %v", c.config, c.page, part, got, c.want)
+			}
+		}
+		for _, name := range []string{"tags.html", "tags"} {
+			if _, err := os.Stat(filepath.Join(out, name)); (err == nil) != c.want {
+				t.Errorf("%q, %q: %s is there = %v, want %v", c.config, c.page, name, err == nil, c.want)
+			}
+		}
+		if got, want := strings.Contains(readOut(t, out, "search-index.js"), `"linux"`), c.page == tagged; got != want {
+			t.Errorf("%q, %q: the search knows the tag = %v, want %v", c.config, c.page, got, want)
+		}
+	}
+}
+
+// The A–Z page is there unless the site turns it off. Then a page of the site can
+// have its name.
+func TestAZSetting(t *testing.T) {
+	for config, want := range map[string]bool{"": true, "pages-index = true\n": true, "pages-index = false\n": false} {
+		_, out, err := buildSite(t, map[string]string{
+			"sheaf.toml": "url = \"https://x.org/\"\n" + config + "\n[[translations]]\nlanguage = \"ar\"\n",
+			"index.md":   "# Home\n", "index.ar.md": "# البداية\n",
+		}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"index.html", "ar/index.html", "sitemap.xml"} {
+			if got := strings.Contains(readOut(t, out, name), "a-z"); got != want {
+				t.Errorf("%q: %s has the A–Z page = %v, want %v", config, name, got, want)
+			}
+		}
+		for _, name := range []string{"a-z.html", "ar/a-z.html"} {
+			if _, err := os.Stat(filepath.Join(out, name)); (err == nil) != want {
+				t.Errorf("%q: %s is there = %v, want %v", config, name, err == nil, want)
+			}
+		}
+	}
+	res, _, err := buildSite(t, map[string]string{"sheaf.toml": "pages-index = false\n", "index.md": "# Home\n", "a-z.md": "# Mine\n"}, false)
+	if err != nil || len(res.Problems.List) != 0 {
+		t.Errorf("a page named a-z.md: %v, %v", err, res.Problems.List)
+	}
+}
+
+// A section of one page has nothing for the left part: it is not there, nor is
+// its button. Links of the site's own, which a phone shows in it, keep it there.
+func TestNoEmptyMenu(t *testing.T) {
+	files := map[string]string{
+		"index.md":      "# Home\n",
+		"one/index.md":  "# One\n",
+		"many/index.md": "# Many\n",
+		"many/page.md":  "# Page\n",
+	}
+	menus := func() map[string]string {
+		_, out, err := buildSite(t, files, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]string{}
+		for _, name := range []string{"index.html", "one/index.html", "many/index.html"} {
+			html := readOut(t, out, name)
+			found[name] = regexp.MustCompile(`class="menu( no-pages)?"`).FindString(html)
+			if strings.Contains(html, `class="menu-button"`) != (found[name] != "") {
+				t.Errorf("%s: the button and the menu are not together", name)
+			}
+		}
+		return found
+	}
+	const menu, links = `class="menu"`, `class="menu no-pages"`
+	if got := menus(); got["index.html"] != menu || got["many/index.html"] != menu || got["one/index.html"] != "" {
+		t.Errorf("menus = %q", got)
+	}
+	files["sheaf.toml"] = "[[links]]\ntitle = \"Forum\"\nurl = \"https://forum.example/\"\n"
+	if got := menus(); got["index.html"] != menu || got["many/index.html"] != menu || got["one/index.html"] != links {
+		t.Errorf("with a link of the site's own, menus = %q", got)
+	}
+}
+
+// The fonts for equations are large, so only a site with equations gets them.
+func TestMathFontOnlyWithEquations(t *testing.T) {
+	for page, want := range map[string]bool{"# Home\n\nIt costs $5.\n": false, "# Home\n\nIt is $x$.\n": true} {
+		_, out, err := buildSite(t, map[string]string{"sheaf.toml": "[math]\ncommand = \"no-such-pandoc\"\n", "index.md": page}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"latinmodern-math.woff2", "latinmodern-math.txt", "stix-two-math.woff2", "libertinus-math.woff2"} {
+			_, err := os.Stat(filepath.Join(out, "fonts", name))
+			if got := err == nil; got != want {
+				t.Errorf("%q: %s is there: %v, want %v", page, name, got, want)
+			}
+		}
+	}
+}
+
+func TestSearchFiles(t *testing.T) {
+	for config, want := range map[string]bool{"": true, "search = \"pagefind\"\n": false, "search = \"\"\n": false} {
+		_, out, err := buildSite(t, map[string]string{
+			"sheaf.toml": config, "index.md": "# Home\n\nFind me.\n", "draft.md": "---\ndraft: true\n---\n# Draft\n\nSecret.\n",
+		}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"search.js", "search-index.js"} {
+			if _, err := os.Stat(filepath.Join(out, name)); (err == nil) != want {
+				t.Errorf("%q: %s is there: %v, want %v", config, name, err == nil, want)
+			}
+		}
+		if !want {
+			continue
+		}
+		index := readOut(t, out, "search-index.js")
+		if !strings.Contains(index, "Find me.") || strings.Contains(index, "Secret") {
+			t.Errorf("index = %s", index)
+		}
 	}
 }

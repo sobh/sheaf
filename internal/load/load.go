@@ -19,16 +19,13 @@ import (
 	"github.com/sobh/sheaf/internal/site"
 )
 
-// Reserved folders at the root hold the theme and static files, not pages.
-var reserved = map[string]bool{"theme": true, "static": true}
-
 // Pages reads every page under root, skipping hidden folders, node_modules,
-// the reserved folders, the folders in skip (absolute paths, such as the
-// output), folders holding sheaf's output marker (a previous build), the
+// the folders in skip (absolute paths, such as the output), folders holding sheaf's output marker (a previous build), the
 // exclude globs, and drafts. It also returns how many Markdown
 // files it found, counting the ones that failed to read or parse but not
-// drafts, so a caller can tell how many pages the site has.
-func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*site.Page, int, error) {
+// drafts, so a caller can tell how many pages the site has. languages
+// are those of the site, the first one first; none when it has only one.
+func Pages(root string, exclude []string, skip, languages []string, ps *site.Problems) ([]*site.Page, int, error) {
 	for _, g := range exclude {
 		if _, err := path.Match(g, ""); err != nil {
 			return nil, 0, fmt.Errorf("exclude %q: %v", g, err)
@@ -61,7 +58,7 @@ func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*
 			return nil
 		}
 		if d.IsDir() {
-			if skipDir(p, rel, d.Name(), skips) || excluded(rel, exclude) {
+			if skipDir(p, d.Name(), skips) || excluded(rel, exclude) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -83,14 +80,83 @@ func Pages(root string, exclude []string, skip []string, ps *site.Problems) ([]*
 		}
 		return nil
 	})
+	for _, p := range pages {
+		translation(p, languages)
+	}
+	readmes(pages)
+	inherit(pages)
 	return pages, found, err
 }
 
-func skipDir(abs, rel, name string, skip []string) bool {
-	if strings.HasPrefix(name, ".") || name == "node_modules" {
-		return true
+// translation finds the language in p's path: the folder at the top in
+// ar/os/arch.md, or the end of the name in os/arch.ar.md. Pages of the first
+// language go to the top of the output, those of others in a folder of their own.
+func translation(p *site.Page, languages []string) {
+	for i, l := range languages {
+		place, ok := strings.CutPrefix(p.Src, l+"/")
+		if !ok {
+			var name string
+			name, ok = strings.CutSuffix(p.Src, "."+l+".md")
+			ok = ok && name != "" && !strings.HasSuffix(name, "/")
+			place = name + ".md"
+		}
+		if !ok {
+			continue
+		}
+		p.Path = place
+		p.Out = strings.TrimSuffix(place, ".md") + ".html"
+		if i > 0 {
+			p.Language = l
+			p.Out = path.Join(l, p.Out)
+		}
+		return
 	}
-	if !strings.Contains(rel, "/") && reserved[name] {
+}
+
+// readmes makes a README.md the page of its folder when no index.md is, in each
+// language.
+func readmes(pages []*site.Page) {
+	has := map[string]bool{} // folders of the output with a page of their own
+	for _, p := range pages {
+		if p.IsIndex() {
+			has[path.Dir(p.Out)] = true
+		}
+	}
+	for _, p := range pages {
+		dir := path.Dir(p.Out)
+		if !has[dir] && strings.EqualFold(p.Name(), "README") {
+			p.Out = path.Join(dir, "index.html")
+			has[dir] = true
+		}
+	}
+}
+
+// inherit gives translations the place of the page in the first language, unless
+// they have one of their own.
+func inherit(pages []*site.Page) {
+	first := map[string]*site.Page{} // by output path
+	for _, p := range pages {
+		if p.Language == "" {
+			first[p.Out] = p
+		}
+	}
+	for _, p := range pages {
+		if p.Language == "" {
+			continue
+		}
+		q := first[strings.TrimPrefix(p.Out, p.Language+"/")]
+		if q == nil {
+			continue
+		}
+		if p.Meta.Order == nil {
+			p.Meta.Order = q.Meta.Order
+		}
+		p.Meta.Separator = p.Meta.Separator || q.Meta.Separator
+	}
+}
+
+func skipDir(abs, name string, skip []string) bool {
+	if strings.HasPrefix(name, ".") || name == "node_modules" {
 		return true
 	}
 	for _, s := range skip {
@@ -160,7 +226,26 @@ func Parse(rel string, data []byte, ps *site.Problems) (*site.Page, bool) {
 		return nil, false
 	}
 	page.BodyLine = lineNo + 1
+	checkLayout(page, ps)
 	return page, true
+}
+
+// checkLayout reports a layout that sheaf does not know, which a page from
+// another generator may have, and buttons that would not show or work.
+func checkLayout(p *site.Page, ps *site.Problems) {
+	if l := p.Meta.Layout; l != "" && l != site.Landing {
+		ps.Warnf(p.Src, 1, "layout: %q is not one of %s; the page looks as usual", l, site.Landing)
+		p.Meta.Layout = ""
+	}
+	if p.Meta.Layout == "" && len(p.Meta.Buttons) > 0 {
+		ps.Warnf(p.Src, p.Meta.Buttons[0].Line, "buttons: they show only with layout: %s", site.Landing)
+		return
+	}
+	for _, b := range p.Meta.Buttons {
+		if strings.TrimSpace(b.Title) == "" || b.URL == "" {
+			ps.Errorf(p.Src, b.Line, "buttons: each one needs a title and a url")
+		}
+	}
 }
 
 // isFence reports whether line is "---" with optional trailing spaces or tabs.

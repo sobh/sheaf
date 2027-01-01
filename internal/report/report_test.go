@@ -30,3 +30,11 @@ func TestPlural(t *testing.T) {
 		}
 	}
 }
+
+func TestSize(t *testing.T) {
+	for n, want := range map[int64]string{0: "1 kB", 1499: "1 kB", 12_600: "13 kB", 999_499: "999 kB", 999_500: "1.0 MB", 11_040_000: "11.0 MB"} {
+		if got := Size(n); got != want {
+			t.Errorf("Size(%d) = %s, want %s", n, got, want)
+		}
+	}
+}

@@ -9,6 +9,9 @@ import (
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"github.com/sobh/sheaf/internal/site"
+	"github.com/sobh/sheaf/internal/words"
 )
 
 // KindCallout is the node kind of a GFM callout.
@@ -19,6 +22,7 @@ var KindCallout = ast.NewNodeKind("Callout")
 type Callout struct {
 	ast.BaseBlock
 	Alert string
+	Title string
 }
 
 // Kind implements ast.Node.
@@ -71,7 +75,8 @@ func (callouts) Transform(doc *ast.Document, reader text.Reader, _ parser.Contex
 		if para.ChildCount() == 0 {
 			q.RemoveChild(q, para)
 		}
-		callout := &Callout{Alert: strings.ToLower(m[1])}
+		alert := strings.ToLower(m[1])
+		callout := &Callout{Alert: alert, Title: strings.ToUpper(alert[:1]) + alert[1:]}
 		for c := q.FirstChild(); c != nil; {
 			next := c.NextSibling()
 			callout.AppendChild(callout, c)
@@ -81,9 +86,14 @@ func (callouts) Transform(doc *ast.Document, reader text.Reader, _ parser.Contex
 	}
 }
 
-var calloutTitles = map[string]string{
-	"note": "Note", "tip": "Tip", "important": "Important",
-	"warning": "Warning", "caution": "Caution",
+// Translate puts the texts that sheaf adds to a page in another language.
+func Translate(p *site.Page, w *words.Words) {
+	_ = ast.Walk(p.Doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if c, ok := n.(*Callout); ok && entering {
+			c.Title = w.T(c.Title)
+		}
+		return ast.WalkContinue, nil
+	})
 }
 
 // calloutRenderer writes a Callout as an <aside> with a title line.
@@ -94,7 +104,7 @@ func (calloutRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 		c := n.(*Callout)
 		if entering {
 			_, _ = w.WriteString(`<aside class="callout ` + c.Alert + `">` + "\n")
-			_, _ = w.WriteString(`<p class="callout-title">` + calloutTitles[c.Alert] + "</p>\n")
+			_, _ = w.WriteString(`<p class="callout-title">` + string(util.EscapeHTML([]byte(c.Title))) + "</p>\n")
 		} else {
 			_, _ = w.WriteString("</aside>\n")
 		}

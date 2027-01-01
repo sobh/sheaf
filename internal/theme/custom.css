@@ -1,0 +1,23 @@
+/* Your changes to the look. They win over sheaf's own rules, whichever style
+ * the page has. Take the comment marks off a line to change it, or add any CSS.
+ *
+ * light-dark(#fff, #000) is a colour for light mode, then one for dark mode.
+ * Every colour name is in colors.css, and every size in style.css: copy both
+ * with "sheaf theme --all" into an empty folder to read them. */
+
+/* A font of your own, in static/fonts/ */
+/* @font-face { font-family: "My Font"; src: url("fonts/my-font.woff2") format("woff2"); } */
+
+:root {
+	/* --font-sans: Georgia, serif; */
+	/* --text-size: 1rem; */
+	/* --text-width: 105ch;    the width of the text */
+	/* --menu-width: 18rem;    the width of the left bar */
+	/* --aside-width: 18rem;   the width of the right bar */
+	/* --radius: 0;            how round the corners are */
+
+	/* --bg-primary: light-dark(#ffffff, #101418); */
+	/* --fg-primary: light-dark(#1b1b1b, #eeeeee); */
+	/* --accent-fg: light-dark(#0057b7, #8ec5ff);      links */
+	/* --accent-solid: light-dark(#0057b7, #2f7fd1);   filled, as table heads */
+}

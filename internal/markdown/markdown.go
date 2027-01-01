@@ -4,7 +4,6 @@ package markdown
 
 import (
 	"bytes"
-	"path"
 	"strings"
 
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
@@ -21,9 +20,11 @@ import (
 	"github.com/sobh/sheaf/internal/site"
 )
 
-// New returns the goldmark setup every page uses.
-func New() goldmark.Markdown {
-	return goldmark.New(
+// New returns the goldmark setup every page uses. With lineNumbers, the lines of
+// code are numbered where the fence does not say otherwise. With equations,
+// $x$ is mathematics.
+func New(lineNumbers, equations bool) goldmark.Markdown {
+	md := goldmark.New(
 		goldmark.WithExtensions(
 			extension.GFM,
 			// Code is highlighted at build time into CSS classes; highlight.css
@@ -31,9 +32,13 @@ func New() goldmark.Markdown {
 			highlighting.NewHighlighting(
 				highlighting.WithFormatOptions(chromahtml.WithClasses(true)),
 				highlighting.WithGuessLanguage(false),
+				highlighting.WithWrapperRenderer(codeBox(lineNumbers)),
+				highlighting.WithCodeBlockOptions(noNumbers),
 			),
 		),
 		goldmark.WithParserOptions(parser.WithASTTransformers(
+			util.Prioritized(fences{}, 50), // before what looks for a language
+			util.Prioritized(tabs{}, 60),
 			util.Prioritized(headingIDs{}, 100),
 			util.Prioritized(callouts{}, 200),
 		)),
@@ -44,9 +49,82 @@ func New() goldmark.Markdown {
 			renderer.WithNodeRenderers(
 				util.Prioritized(calloutRenderer{}, 100),
 				util.Prioritized(diagramRenderer{}, 100),
+				util.Prioritized(tableRenderer{}, 100),
+				util.Prioritized(tabsRenderer{}, 100),
+				util.Prioritized(heroRenderer{}, 100),
 			),
 		),
 	)
+	if equations {
+		math{}.Extend(md)
+	}
+	return md
+}
+
+// codeBox puts a block of code in a box that names its language and its file,
+// and says whether its lines are numbered, for the theme to show. Code without a
+// language, or plain text, has neither, unless its fence asks for numbers. Code
+// that is not highlighted has no <pre> yet.
+func codeBox(lineNumbers bool) highlighting.WrapperRenderer {
+	return func(w util.BufWriter, c highlighting.CodeBlockContext, entering bool) {
+		language, _ := c.Language()
+		name := string(util.EscapeHTML(language))
+		shown := name
+		switch name {
+		case "text", "txt", "plain", "plaintext":
+			shown = ""
+		}
+		numbered := lineNumbers && shown != ""
+		var file []byte
+		if attrs := c.Attributes(); attrs != nil {
+			if v, ok := attrs.Get([]byte("filename")); ok {
+				file, _ = v.([]byte)
+				file = util.EscapeHTML(file)
+			}
+			if v, ok := attrs.Get([]byte("linenos")); ok {
+				numbered = v != false
+			}
+		}
+		numbered = numbered && c.Highlighted() // the rest is not in lines
+		boxed := shown != "" || numbered || len(file) > 0
+		if !entering {
+			if !c.Highlighted() {
+				_, _ = w.WriteString("</code></pre>\n")
+			}
+			if boxed {
+				_, _ = w.WriteString("</div>\n")
+			}
+			return
+		}
+		if boxed {
+			_, _ = w.WriteString(`<div class="code-box`)
+			if numbered {
+				_, _ = w.WriteString(" line-numbers")
+			}
+			_ = w.WriteByte('"')
+			if shown != "" {
+				_, _ = w.WriteString(` data-language="` + shown + `" data-name="`)
+				_, _ = w.Write(util.EscapeHTML([]byte(languageName(string(language)))))
+				_ = w.WriteByte('"')
+			}
+			_, _ = w.WriteString(">\n")
+			if len(file) > 0 {
+				_, _ = w.WriteString(`<div class="code-file" title="` + string(file) + `">` + string(file) + "</div>\n")
+			}
+		}
+		if !c.Highlighted() {
+			_, _ = w.WriteString("<pre><code")
+			if name != "" {
+				_, _ = w.WriteString(` class="language-` + name + `"`)
+			}
+			_ = w.WriteByte('>')
+		}
+	}
+}
+
+// noNumbers keeps Chroma's own line numbers, which are text in the code, off.
+func noNumbers(highlighting.CodeBlockContext) []chromahtml.Option {
+	return []chromahtml.Option{chromahtml.WithLineNumbers(false)}
 }
 
 // Parse parses the page's body and fills its title, description and
@@ -64,11 +142,14 @@ func Parse(md goldmark.Markdown, p *site.Page) {
 		}
 	}
 	if p.Title == "" {
-		p.Title = site.NameTitle(strings.TrimSuffix(path.Base(p.Src), ".md"))
+		p.Title = site.NameTitle(p.Name())
 	}
 	p.Description = p.Meta.Description
 	if p.Description == "" {
 		p.Description = firstParagraph(p.Doc, p.Body)
+	}
+	if p.Meta.Layout == site.Landing {
+		addHero(p)
 	}
 }
 
@@ -124,6 +205,8 @@ func PlainText(n ast.Node, src []byte) string {
 			b.Write(t.Value)
 		case *ast.AutoLink:
 			b.Write(t.Label(src))
+		case *Math:
+			b.Write(t.TeX)
 		}
 		return ast.WalkContinue, nil
 	})

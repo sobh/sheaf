@@ -1,43 +1,67 @@
-/* Syntax highlighting: chroma's classes, coloured from the --syn-* tokens
+/* Syntax highlighting: chroma's classes, coloured from the --syntax-* tokens
  * in colors.css. */
-.chroma .k, .chroma .kc, .chroma .kd, .chroma .kn, .chroma .kp, .chroma .kr,
-.chroma .ow, .chroma .nt {
-	color: var(--syn-keyword);
+.chroma .k, .chroma .kd, .chroma .kn, .chroma .kp, .chroma .kr,
+.chroma .ow {
+	color: var(--syntax-keyword);
 }
 
 .chroma .kt, .chroma .nc, .chroma .nn, .chroma .ne, .chroma .nd, .chroma .py,
 .chroma .nl, .chroma .ni {
-	color: var(--syn-type);
+	color: var(--syntax-type);
 }
 
 .chroma .s, .chroma .s1, .chroma .s2, .chroma .sa, .chroma .sb, .chroma .sc,
 .chroma .sd, .chroma .se, .chroma .sh, .chroma .si, .chroma .sr, .chroma .ss,
 .chroma .sx, .chroma .dl {
-	color: var(--syn-string);
+	color: var(--syntax-string);
 }
 
 .chroma .c, .chroma .c1, .chroma .ch, .chroma .cm, .chroma .cp, .chroma .cpf,
 .chroma .cs, .chroma .gp, .chroma .go {
-	color: var(--syn-comment);
+	color: var(--syntax-comment);
 	font-style: italic;
+	unicode-bidi: plaintext; /* one in Arabic reads from right to left */
 }
 
 .chroma .m, .chroma .mb, .chroma .mf, .chroma .mh, .chroma .mi, .chroma .il,
-.chroma .mo, .chroma .no, .chroma .nv, .chroma .vc, .chroma .vg, .chroma .vi,
-.chroma .vm, .chroma .ld {
-	color: var(--syn-number);
+.chroma .mo, .chroma .ld {
+	color: var(--syntax-number);
 }
 
-.chroma .nf, .chroma .fm, .chroma .nb, .chroma .bp, .chroma .na {
-	color: var(--syn-function);
+.chroma .o {
+	color: var(--syntax-operator);
+}
+
+.chroma .p {
+	color: var(--syntax-punctuation);
+}
+
+.chroma .nt {
+	color: var(--syntax-tag);
+}
+
+.chroma .na {
+	color: var(--syntax-attribute);
+}
+
+.chroma .nv, .chroma .vc, .chroma .vg, .chroma .vi, .chroma .vm {
+	color: var(--syntax-variable);
+}
+
+.chroma .no, .chroma .kc {
+	color: var(--syntax-constant);
+}
+
+.chroma .nf, .chroma .fm, .chroma .nb, .chroma .bp {
+	color: var(--syntax-function);
 }
 
 .chroma .gi {
-	color: var(--syn-inserted);
+	color: var(--syntax-inserted);
 }
 
 .chroma .gd, .chroma .err {
-	color: var(--syn-deleted);
+	color: var(--syntax-deleted);
 }
 
 .chroma .gl {

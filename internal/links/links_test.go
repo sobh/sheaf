@@ -17,7 +17,7 @@ import (
 // linked files.
 func fixture(t *testing.T, root string, files map[string]string) (*Resolver, map[string]*site.Page) {
 	t.Helper()
-	md := markdown.New()
+	md := markdown.New(false, false)
 	var pages []*site.Page
 	bySrc := map[string]*site.Page{}
 	srcs := make([]string, 0, len(files))
@@ -276,8 +276,8 @@ func TestFolderWithoutIndex(t *testing.T) {
 	r.Page(pages["a.md"], &ps)
 	got := msgs(&ps)
 	want := []string{
-		"a.md:3: link to docs: folder has no index.md",
-		"a.md:3: link to docs/: folder has no index.md",
+		"a.md:3: link to docs: folder has no index.md or README.md",
+		"a.md:3: link to docs/: folder has no index.md or README.md",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(r.Assets) != 0 {
 		t.Errorf("got %v assets %v", got, r.Assets)

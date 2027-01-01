@@ -1,6 +1,6 @@
 // Package serve builds a site into ROOT/.sheaf/serve, serves it locally and
-// rebuilds it whenever a file under the root changes. A failed rebuild
-// keeps serving the last good build.
+// rebuilds it whenever a file under the root changes. Open pages that changed
+// reload themselves. A failed rebuild keeps serving the last good build.
 package serve
 
 import (
@@ -15,7 +15,6 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -53,11 +52,13 @@ func Serve(ctx context.Context, ln net.Listener, root string, log io.Writer) err
 	if err := watchTree(w, root); err != nil {
 		return err
 	}
-	var mu sync.RWMutex
-	if err := rebuild(&mu, root, out, log); err != nil {
+	s := newSite(out)
+	if err := s.rebuild(root, log); err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: handler(&mu, out), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second}
+	// Ends the open pages' connections too, so that Shutdown need not wait
+	srv.BaseContext = func(net.Listener) context.Context { return ctx }
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	fmt.Fprintf(log, "serving %s at http://%s/ (Ctrl+C to stop)\n", root, ln.Addr())
@@ -83,39 +84,47 @@ func Serve(ctx context.Context, ln net.Listener, root string, log io.Writer) err
 			if ignored(root, ev.Name) {
 				continue
 			}
-			if ev.Has(fsnotify.Create) {
-				if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
-					if err := watchTree(w, ev.Name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-						fmt.Fprintf(log, "%v\n", err)
-					}
-				}
-			}
 			timer.Reset(debounce)
 		case <-timer.C:
-			if err := rebuild(&mu, root, out, log); err != nil {
+			// New folders, and renamed ones, whose watch ends with the old name.
+			// All of them each time, as that end can come after the event that
+			// tells of the new name. Before the build, so no save is missed.
+			if err := watchTree(w, root); err != nil {
+				fmt.Fprintf(log, "%v\n", err)
+			}
+			if err := s.rebuild(root, log); err != nil {
 				fmt.Fprintf(log, "build failed: %v\n", err)
 			}
 		}
 	}
 }
 
-// handler serves out. A request waits while a rebuild holds mu for writing,
+// handler serves the built site. A request waits while a rebuild holds mu for writing,
 // because the output folder is removed and renamed into place, and would
 // otherwise see a 404. Hidden paths (.sheaf-build) and folders without an
 // index.html (no listings) are 404.
-func handler(mu *sync.RWMutex, out string) http.Handler {
-	files := http.FileServer(http.Dir(out))
+func (s *site) handler() http.Handler {
+	files := http.FileServer(http.Dir(s.out))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		clean := path.Clean("/" + r.URL.Path)
-		for _, part := range strings.Split(clean, "/") {
-			if strings.HasPrefix(part, ".") {
-				http.NotFound(w, r)
-				return
-			}
+		// Without this, a reload could show an old style or picture
+		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.Path == changesPath {
+			s.serveChanges(w, r)
+			return
 		}
-		mu.RLock()
-		defer mu.RUnlock()
-		dir := filepath.Join(out, filepath.FromSlash(clean))
+		clean := path.Clean("/" + r.URL.Path)
+		if hidden(clean) {
+			http.NotFound(w, r)
+			return
+		}
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		// FileServer redirects /index.html to ./
+		if html, version, ok := s.page(r.URL.Path); ok && !strings.HasSuffix(r.URL.Path, "/index.html") {
+			servePage(w, r, html, version)
+			return
+		}
+		dir := filepath.Join(s.out, filepath.FromSlash(clean))
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
 				http.NotFound(w, r)
@@ -126,14 +135,17 @@ func handler(mu *sync.RWMutex, out string) http.Handler {
 	})
 }
 
+// hidden reports a URL path with a part that starts with a dot.
+func hidden(clean string) bool { return strings.Contains(clean, "/.") }
+
 // rebuild runs one build and reports it. It holds mu for writing, so
 // requests wait for the new build. The error is only for a build that could
 // not run; problems in the content keep the last good build and are logged.
-func rebuild(mu *sync.RWMutex, root, out string, log io.Writer) error {
-	mu.Lock()
-	defer mu.Unlock()
+func (s *site) rebuild(root string, log io.Writer) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	start := time.Now()
-	res, err := build.Run(build.Options{Root: root, Out: out, Write: true})
+	res, err := build.Run(build.Options{Root: root, Out: s.out, Write: true})
 	if err != nil {
 		return err
 	}
@@ -143,7 +155,7 @@ func rebuild(mu *sync.RWMutex, root, out string, log io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(log, "built %s in %s\n", report.Plural(res.Pages, "page"), time.Since(start).Round(time.Millisecond))
-	return nil
+	return s.built()
 }
 
 // watchTree watches dir and every folder under it, except the ones the

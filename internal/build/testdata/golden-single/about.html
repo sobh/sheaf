@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr" data-style="cards" data-temperature="neutral">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,19 +9,24 @@
 <meta property="og:title" content="About">
 <meta property="og:site_name" content="My notes">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="colors.css">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="highlight.css">
+<meta name="theme-color" content="#f8f8f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+<style>@import url("colors.css") layer(sheaf);</style>
+<style>@import url("temperature.css") layer(sheaf);</style>
+<style>@import url("style.css") layer(sheaf);</style>
+<style>@import url("styles/cards.css") layer(sheaf);</style>
+<style>@import url("highlight.css") layer(sheaf);</style>
 </head>
 <body>
 <header>
-<button class="menu-button" popovertarget="site-nav" aria-label="Menu">☰</button>
-<a class="brand" href="index.html">My notes</a>
+<button class="menu-button" type="button" popovertarget="site-nav" aria-label="Menu">
+<span class="icon open-menu"></span>
+</button>
+<a class="site-name" href="index.html">My notes</a>
 <nav class="site-links" aria-label="Site">
-<a href="a-z.html">A–Z</a>
-<a href="tags.html">Tags</a>
+<button class="open-search" type="button" data-root="" data-index="search-index.js" aria-label="Search" title="Search" hidden><span class="icon search-site"></span></button>
+<a href="a-z.html" aria-label="A–Z" title="A–Z"><span class="icon a-z"></span></a>
+<a href="tags.html" aria-label="Tags" title="Tags"><span class="icon tags"></span></a>
 </nav>
 </header>
 <nav id="site-nav" class="menu" popover aria-label="Pages">
@@ -39,23 +44,29 @@
 <p>A page about me. <a href="index.html">Home</a></p>
 
 <nav class="pager" aria-label="Previous and next">
-<a rel="prev" href="index.html">← My notes</a>
-<a rel="next" href="links.html">Links →</a>
+<a rel="prev" href="index.html"><span class="icon nav-previous"></span>My notes</a>
+<a rel="next" href="links.html">Links<span class="icon nav-next"></span></a>
 </nav>
 </article>
 </main>
 <aside>
-<nav class="backlinks" aria-label="Linked from">
-<p class="aside-title">Linked from</p>
+<nav class="backlinks" aria-label="Linked from"><details open>
+<summary class="aside-title" aria-label="Linked from" title="Linked from"><span class="icon linked-from"></span></summary>
 <ul>
 <li><a href="links.html">Links</a></li>
 <li><a href="index.html">My notes</a></li>
 </ul>
-</nav>
+</details></nav>
 </aside>
 <script src="sheaf.js" defer></script>
+<script src="search.js" defer></script>
 </body>
 </html>
+
+
+
+
+
 
 
 

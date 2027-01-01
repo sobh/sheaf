@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -221,7 +222,7 @@ func TestHandlerHidesPathsAndListings(t *testing.T) {
 	writeFile(t, out, "bare/x.html", "x")
 	writeFile(t, out, ".sheaf-build/secret.html", "secret")
 	writeFile(t, out, ".hidden.html", "hidden")
-	h := handler(&sync.RWMutex{}, out)
+	h := newSite(out).handler()
 	for path, want := range map[string]int{
 		"/":                         200,
 		"/index.html":               301, // FileServer's own redirect to ./
@@ -255,6 +256,38 @@ func TestNestedFolderCreatedWithFile(t *testing.T) {
 	// and the new folders are watched
 	writeFile(t, root, "a/b/c.md", "# Deeper\n")
 	waitBody(t, base+"a/b/c.html", "Deeper", log)
+}
+
+// A renamed folder is the same folder to the system, and its watch can end just
+// after the one for the new name was asked for. It depends on the timing, so
+// this tries several.
+func TestRenamedFolderIsStillWatched(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "sheaf.toml", "[mermaid]\ncommand = \"\"\n")
+	writeFile(t, root, "index.md", "# Home\n")
+	const folders = 12
+	for i := range folders {
+		writeFile(t, root, fmt.Sprintf("old%d/deep/page.md", i), "# First\n")
+		writeFile(t, root, fmt.Sprintf("old%d/page.md", i), "# First\n")
+	}
+	base, log := start(t, root)
+	waitBody(t, base+"old0/page.html", "First", log) // watched by now
+	for i := range folders {
+		from, to := fmt.Sprintf("old%d", i), fmt.Sprintf("new%d", i)
+		if err := os.Rename(filepath.Join(root, from), filepath.Join(root, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitBody(t, fmt.Sprintf("%snew%d/page.html", base, folders-1), "First", log)
+
+	// One at a time, as each build reads all of them
+	for i := range folders {
+		for _, page := range []string{"page", "deep/page"} {
+			name := fmt.Sprintf("new%d/%s", i, page)
+			writeFile(t, root, name+".md", "# Second\n")
+			waitBody(t, base+name+".html", "Second", log)
+		}
+	}
 }
 
 func waitBody(t *testing.T, url, want string, log *syncBuffer) {
@@ -322,5 +355,94 @@ func TestMarkedFolderIsNeitherSourceNorWatched(t *testing.T) {
 	want := []string{root, filepath.Join(root, "docs")}
 	if strings.Join(list, "|") != strings.Join(want, "|") {
 		t.Errorf("watching %v, want %v", list, want)
+	}
+}
+
+// changes follows the events that an open page gets, as a browser does.
+func changes(t *testing.T, base, page string) <-chan string {
+	t.Helper()
+	resp, err := http.Get(base + ".sheaf/changes?page=" + page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "text/event-stream" {
+		t.Fatalf("Content-Type = %q", got)
+	}
+	t.Cleanup(func() { resp.Body.Close() })
+	events := make(chan string, 10)
+	go func() {
+		for lines := bufio.NewScanner(resp.Body); lines.Scan(); {
+			if data, ok := strings.CutPrefix(lines.Text(), "data: "); ok {
+				events <- data
+			}
+		}
+	}()
+	return events
+}
+
+func next(t *testing.T, events <-chan string) string {
+	t.Helper()
+	select {
+	case e := <-events:
+		return e
+	case <-time.After(5 * time.Second):
+		t.Fatal("no event")
+		return ""
+	}
+}
+
+// An open page hears of a change to itself or to the look, and of no other.
+func TestOpenPageHearsOfItsChanges(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "sheaf.toml", "[mermaid]\ncommand = \"\"\n")
+	writeFile(t, root, "index.md", "# Home\n")
+	writeFile(t, root, "other.md", "# Other\n")
+	base, log := start(t, root)
+	waitBody(t, base, "Home", log)
+
+	events := changes(t, base, "/")
+	first := next(t, events)
+	if html := get(t, base); !strings.Contains(html, `"`+first+`"`) {
+		t.Errorf("the page does not hold its version %s, so it would reload for ever", first)
+	}
+
+	writeFile(t, root, "other.md", "# Other\n\nMore.\n")
+	waitBody(t, base+"other.html", "More.", log)
+	select {
+	case e := <-events:
+		t.Errorf("a change to another page sent %s", e)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	writeFile(t, root, "index.md", "# Home\n\nNew.\n")
+	second := next(t, events)
+	if second == first {
+		t.Error("the version did not change with the page")
+	}
+	writeFile(t, root, "theme/style.css", "body { color: inherit }\n")
+	if third := next(t, events); third == second {
+		t.Error("the version did not change with the look")
+	}
+}
+
+func TestReloadScriptIsOnlyInServedPages(t *testing.T) {
+	out := t.TempDir()
+	writeFile(t, out, "index.html", "<body>home</body>")
+	writeFile(t, out, "bare.html", "no end tag")
+	writeFile(t, out, "style.css", "body {}")
+	h := newSite(out).handler()
+	for path, want := range map[string]bool{"/": true, "/bare.html": true, "/style.css": false} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if got := strings.Contains(rec.Body.String(), "EventSource"); got != want {
+			t.Errorf("%s: script = %v, want %v", path, got, want)
+		}
+		if rec.Header().Get("Cache-Control") == "" {
+			t.Errorf("%s may come from the browser's cache after a change", path)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil || strings.Contains(string(data), "EventSource") {
+		t.Errorf("the file itself has the script (err %v)", err)
 	}
 }

@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/pflag"
+
+	"github.com/sobh/sheaf/internal/config"
 	"github.com/sobh/sheaf/internal/theme"
 )
 
@@ -48,7 +51,7 @@ func TestCheckReportsProblems(t *testing.T) {
 	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	want := filepath.Join(root, "index.md") + ":3: link to nope.md: no such page\n1 page failed, 0 checked\n"
+	want := filepath.Join(root, "index.md") + ":3: link to nope.md: no such page\n1 page checked, 1 error\n"
 	if stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
@@ -57,47 +60,155 @@ func TestCheckReportsProblems(t *testing.T) {
 	}
 }
 
-func TestUsage(t *testing.T) {
-	cases := []struct {
-		name string
+// A mistake on the command line gets one line that names it, and one that says
+// where the help is.
+func TestUsageErrors(t *testing.T) {
+	for _, c := range []struct {
 		args []string
-		code int
+		want string
 	}{
-		{"no args", nil, 2},
-		{"unknown command", []string{"frobnicate"}, 2},
-		{"check -o", []string{"check", "-o", "x"}, 2},
-		{"two roots", []string{"build", "a", "b"}, 2},
-		{"bad flag", []string{"build", "-z"}, 2},
-	}
-	for _, c := range cases {
+		{[]string{"frobnicate"}, "unknown command \"frobnicate\" for \"sheaf\"\nTry: sheaf --help\n"},
+		{[]string{"biuld"}, "Did you mean this?\n\tbuild\n\nTry: sheaf --help\n"},
+		{[]string{"help", "frobnicate"}, "unknown command \"frobnicate\"\nTry: sheaf help --help\n"},
+		{[]string{"check", "-o", "x"}, "unknown shorthand flag: 'o' in -o\nTry: sheaf check --help\n"},
+		{[]string{"build", "--foo=x"}, "unknown flag: --foo\nTry: sheaf build --help\n"},
+		{[]string{"build", "--output"}, "flag needs an argument: --output\nTry: sheaf build --help\n"},
+		{[]string{"build", "a", "b"}, "accepts at most 1 arg(s), received 2\nTry: sheaf build --help\n"},
+		{[]string{"version", "a"}, "unknown command \"a\" for \"sheaf version\"\nTry: sheaf version --help\n"},
+		{[]string{"completion", "tcsh"}, "invalid argument \"tcsh\" for \"sheaf completion\"\nTry: sheaf completion --help\n"},
+		{[]string{"export", "-o", "a.txt", "."}, "a.txt: the name must end in .html or .epub\nTry: sheaf export --help\n"},
+	} {
 		var stdout, stderr bytes.Buffer
-		if code := run(c.args, &stdout, &stderr); code != c.code {
-			t.Errorf("%s: code %d, want %d", c.name, code, c.code)
+		if code := run(c.args, &stdout, &stderr); code != 2 || !strings.HasPrefix(stderr.String(), "sheaf: ") || !strings.HasSuffix(stderr.String(), c.want) || stdout.Len() != 0 {
+			t.Errorf("%v: code %d, stdout %q, stderr %q, want %q", c.args, code, stdout.String(), stderr.String(), c.want)
 		}
-		if !strings.Contains(stderr.String(), "sheaf build") {
-			t.Errorf("%s: stderr lacks usage: %q", c.name, stderr.String())
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run(nil, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "\n  build ") {
+		t.Errorf("no arguments: code %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestNoSuchRoot(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "nope")
+	for _, cmd := range []string{"build", "export", "check", "serve", "theme"} {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{cmd, root}, &stdout, &stderr); code != 1 || stderr.String() != "sheaf: "+root+": no such folder\n" {
+			t.Errorf("%s: code %d, stderr %q", cmd, code, stderr.String())
 		}
+	}
+	if _, err := os.Stat(root); err == nil {
+		t.Error("the folder is there now")
 	}
 }
 
 func TestHelp(t *testing.T) {
-	for _, args := range [][]string{
-		{"help"}, {"-h"}, {"--help"},
-		{"build", "-h"}, {"build", "--help"}, {"check", "-h"}, {"check", "--help"},
-	} {
+	help := func(args ...string) string {
+		t.Helper()
 		var stdout, stderr bytes.Buffer
-		if code := run(args, &stdout, &stderr); code != 0 {
-			t.Errorf("%v: code %d, want 0", args, code)
+		if code := run(args, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Errorf("%v: code %d, stderr %q", args, code, stderr.String())
 		}
-		if stdout.String() != usage {
-			t.Errorf("%v: stdout = %q", args, stdout.String())
+		for _, line := range strings.Split(stdout.String(), "\n") {
+			if len(line) > 80 {
+				t.Errorf("%v: a line is too long: %q", args, line)
+			}
 		}
-		if stderr.Len() != 0 {
-			t.Errorf("%v: stderr = %q", args, stderr.String())
+		return stdout.String()
+	}
+	all := help("help")
+	if help("-h") != all || help("--help") != all {
+		t.Error("-h and --help differ from help")
+	}
+	for _, c := range newCommand().Commands() {
+		if !strings.Contains(all, "\n  "+c.Name()+" ") {
+			t.Errorf("help lacks %s", c.Name())
+		}
+		one := help("help", c.Name())
+		if !strings.Contains(one, "Usage:\n  sheaf "+c.Name()) || help(c.Name(), "--help") != one || help(c.Name(), "-h") != one {
+			t.Errorf("help of %s: %q", c.Name(), one)
 		}
 	}
-	if !strings.Contains(usage, "-o, --output DIR") {
-		t.Error("usage lacks -o, --output DIR")
+}
+
+func TestVersion(t *testing.T) {
+	for _, arg := range []string{"version", "--version"} {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{arg}, &stdout, &stderr); code != 0 || !strings.HasPrefix(stdout.String(), "sheaf ") || strings.Count(stdout.String(), "\n") != 1 {
+			t.Errorf("%s: code %d, %q", arg, code, stdout.String())
+		}
+	}
+}
+
+// The options of each command are in its help, in the man page, and in the
+// documentation.
+func TestOptionsAreDocumented(t *testing.T) {
+	page, err := os.ReadFile("../../docs/content/reference/commands.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	roff, err := os.ReadFile("../../internal/man/sheaf.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range newCommand().Commands() {
+		_, doc, ok := strings.Cut(string(page), " "+c.Name()+"\n")
+		doc, _, _ = strings.Cut(doc, "\n## ")
+		_, man, inMan := strings.Cut(string(roff), "\n.It Ic "+c.Name())
+		man, _, _ = strings.Cut(man, "\n.It Ic ")
+		if !ok || !inMan {
+			t.Errorf("%s: in commands.md %v, in the man page %v", c.Name(), ok, inMan)
+		}
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			long := "`--" + f.Name
+			if f.Shorthand != "" {
+				long = "`-" + f.Shorthand + "`, " + long
+			}
+			if !strings.Contains(doc, long) || !strings.Contains(man, "Fl Fl "+f.Name) || !strings.Contains(man, "Fl "+f.Shorthand) {
+				t.Errorf("%s --%s is not in commands.md or the man page", c.Name(), f.Name)
+			}
+		})
+	}
+}
+
+func TestCompletion(t *testing.T) {
+	for _, shell := range []string{"bash", "zsh", "fish"} {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"completion", shell}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "__complete") {
+			t.Errorf("%s: code %d, %s", shell, code, stderr.String())
+		}
+	}
+	for _, c := range []struct{ line, want string }{
+		{"ex", "export\t"},
+		{"help ex", "export\t"},
+		{"completion z", "zsh\n"},
+		{"build --o", "--output\twrite it to DIR, not to ROOT/public\n"},
+		{"check ", ":16\n"},                     // only folders
+		{"build -o ", ":16\n"},                  // the same
+		{"export -o ", "html\nhtm\nepub\n:8\n"}, // these files
+		{"version ", ":4\n"},                    // nothing, not even files
+	} {
+		var stdout, stderr bytes.Buffer
+		run(append([]string{"__complete"}, strings.Split(c.line, " ")...), &stdout, &stderr)
+		if !strings.Contains(stdout.String(), c.want) {
+			t.Errorf("%q: %q, want %q", c.line, stdout.String(), c.want)
+		}
+	}
+}
+
+func TestMan(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dir)
+	for _, args := range [][]string{{"man"}, {"man"}, {"man", "-o", filepath.Join(dir, "other")}} {
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%v: code %d, %s", args, code, stderr.String())
+		}
+	}
+	for _, name := range []string{"man/man1/sheaf.1", "man/man5/sheaf.toml.5", "other/man1/sheaf.1"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Error(err)
+		}
 	}
 }
 
@@ -149,7 +260,7 @@ func TestFailedPlural(t *testing.T) {
 	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	if !strings.HasSuffix(stderr.String(), "2 pages failed, 0 checked\n") {
+	if !strings.HasSuffix(stderr.String(), "2 pages checked, 2 errors\n") {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 }
@@ -178,7 +289,7 @@ func TestOneBadPageOneGood(t *testing.T) {
 	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	if !strings.HasSuffix(stderr.String(), "1 page failed, 1 checked\n") {
+	if !strings.HasSuffix(stderr.String(), "2 pages checked, 1 error\n") {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 }
@@ -192,13 +303,13 @@ func TestBuiltInThemeClashIsReportedAtTheSitePath(t *testing.T) {
 	if code := run([]string{"check", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	want := filepath.Join(root, "style.css") + ": style.css is also made by the built-in theme\n1 error found, nothing written\n"
+	want := filepath.Join(root, "style.css") + ": style.css is also made by the built-in theme\n1 page checked, 1 error\n"
 	if stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 }
 
-func TestBuildFailureSaysBuilt(t *testing.T) {
+func TestBuildFailureSaysNothingWritten(t *testing.T) {
 	root := site(t, map[string]string{
 		"index.md": "# Home\n",
 		"bad.md":   "# Bad\n\n[x](nope.md)\n",
@@ -207,15 +318,94 @@ func TestBuildFailureSaysBuilt(t *testing.T) {
 	if code := run([]string{"build", root}, &stdout, &stderr); code != 1 {
 		t.Fatalf("code %d, want 1", code)
 	}
-	if !strings.HasSuffix(stderr.String(), "1 page failed, 1 built\n") {
+	if !strings.HasSuffix(stderr.String(), "no such page\n1 error, nothing written\n") {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 }
 
 func TestTheme(t *testing.T) {
 	root := t.TempDir()
+	custom := filepath.Join(root, "theme", "custom.css")
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"theme", root}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"theme", root}, &stdout, &stderr); code != 0 || stdout.String() != "made "+custom+"\n" {
+		t.Fatalf("code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+	if entries, err := os.ReadDir(filepath.Dir(custom)); err != nil || len(entries) != 1 {
+		t.Errorf("theme/ has %v (err %v), want custom.css alone", entries, err)
+	}
+	if code := run([]string{"theme", root}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "custom.css") {
+		t.Errorf("second run: code %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestConfig(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"config"}, &stdout, &stderr); code != 0 || stdout.String() != config.Full(nil) {
+		t.Errorf("code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+func TestInit(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "my notes")
+	in := func(names ...string) string {
+		for i, n := range names {
+			names[i] = filepath.Join(root, n)
+		}
+		return strings.Join(names, ", ")
+	}
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"init", root}, &stdout, &stderr)
+	if want := "made " + in("sheaf.toml", "content/index.md", ".gitignore") + "\n"; code != 0 || stdout.String() != want {
+		t.Fatalf("code %d, stdout %q, want %q, stderr %q", code, stdout.String(), want, stderr.String())
+	}
+	stdout.Reset()
+	if code := run([]string{"build", root}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("build: code %d, stderr %q", code, stderr.String())
+	}
+	page, err := os.ReadFile(filepath.Join(root, "public", "index.html"))
+	if err != nil || !strings.Contains(string(page), "my notes") {
+		t.Errorf("the home page (%v) lacks the name of the site", err)
+	}
+	if code := run([]string{"init", root}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "sheaf.toml is there already; nothing made\n") {
+		t.Errorf("second run: code %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestThemeStyle(t *testing.T) {
+	root := t.TempDir()
+	style := filepath.Join(root, "theme", "styles", "ocean.css")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"theme", "--style", "ocean", root}, &stdout, &stderr); code != 0 || stdout.String() != "made "+style+", from cards\nTo see it: style = \"ocean\" in sheaf.toml\n" {
+		t.Fatalf("code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+	if entries, err := os.ReadDir(filepath.Join(root, "theme")); err != nil || len(entries) != 1 {
+		t.Errorf("theme/ has %v (err %v), want styles/ alone", entries, err)
+	}
+	if code := run([]string{"theme", "--style", "sand", "--from", "airy", root}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "sand.css, from airy\n") {
+		t.Errorf("code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"--style", "ocean"}, 1, "ocean.css"},
+		{[]string{"--from", "airy"}, 2, "--from needs --style"},
+		{[]string{"--style", "a", "--all"}, 2, "--style and --all do not go together"},
+		{[]string{"--style", ""}, 2, `"": a style's name has only a-z, 0-9 and -`},
+		{[]string{"--style", "a", "--from", "b"}, 2, `"b" is not one of plain, airy, compact, cards`},
+	} {
+		stderr.Reset()
+		if code := run(append(append([]string{"theme"}, c.args...), root), &stdout, &stderr); code != c.code || !strings.Contains(stderr.String(), c.want) {
+			t.Errorf("%q: code %d, stderr %q, want %d and %s", c.args, code, stderr.String(), c.code, c.want)
+		}
+	}
+}
+
+func TestThemeAll(t *testing.T) {
+	root := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"theme", "--all", root}, &stdout, &stderr); code != 0 {
 		t.Fatalf("code %d, stderr %s", code, stderr.String())
 	}
 	// the built-in theme's files, sorted by path
@@ -235,7 +425,7 @@ func TestTheme(t *testing.T) {
 		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}
 	stdout.Reset()
-	if code := run([]string{"theme", root}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "nothing copied") {
+	if code := run([]string{"theme", "--all", root}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "nothing copied") {
 		t.Errorf("second run: code %d, stderr %s", code, stderr.String())
 	}
 }
@@ -312,4 +502,37 @@ func (s *syncBuf) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
+}
+
+func TestExport(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "notes")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "index.md"), []byte("# Home\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		want string // in what it says
+		file string
+	}{
+		{[]string{"export", root}, 0, "1 page exported to " + filepath.Join(root, "notes.html") + " (", "notes.html"},
+		{[]string{"export", root, "-o", filepath.Join(root, "a.htm")}, 0, "a.htm", "a.htm"},
+		{[]string{"export", "-o", "a.pdf", root}, 2, "must end in .html", ""},
+	} {
+		var out, problems strings.Builder
+		if code := run(c.args, &out, &problems); code != c.code || !strings.Contains(out.String()+problems.String(), c.want) {
+			t.Errorf("%v: code %d, %s%s", c.args, code, out.String(), problems.String())
+		}
+		if c.file != "" {
+			if _, err := os.Stat(filepath.Join(root, c.file)); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "public")); err == nil {
+		t.Error("export made the output folder")
+	}
 }

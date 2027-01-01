@@ -31,7 +31,7 @@ func TestNormalize(t *testing.T) {
 }
 
 func page(src, title string, tags ...string) *site.Page {
-	return &site.Page{Src: src, Title: title, Meta: site.Meta{Tags: tags}}
+	return &site.Page{Src: src, Out: strings.TrimSuffix(src, ".md") + ".html", Title: title, Meta: site.Meta{Tags: tags}}
 }
 
 func TestAssignInherits(t *testing.T) {

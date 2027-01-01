@@ -1,0 +1,40 @@
+/* The common look, with the first column of tables set apart */
+
+/* ==== Sizes and colours ==== */
+
+:root {
+	/* Two names of this style's own, used by the tables below. They are shades of
+	 * the text's colour, so that they work in light and dark mode */
+	--head: color-mix(in srgb, var(--fg-primary) 8%, var(--bg-primary));
+	--stripe: color-mix(in srgb, var(--fg-primary) 3%, var(--bg-primary));
+}
+
+/* ==== Around the text ==== */
+
+/* The folders above the page, and the pages before and after it, are buttons */
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.breadcrumbs > :not(.icon) { padding: .1rem .6rem; border-radius: .25rem; background: var(--bg-block); }
+.pager a { padding: .35rem .85rem; border-radius: .25rem; background: var(--bg-block); }
+/* Under the pointer */
+:is(.breadcrumbs, .pager) a:hover { background: var(--accent-subtle); }
+
+/* ==== Callouts ==== */
+
+/* A thick line at the side; each kind sets --callout-border to its own colour */
+.callout { padding: .25rem 1rem; border-inline-start: .25rem solid var(--callout-border); }
+
+/* ==== Tables ==== */
+
+/* A line around each cell */
+:is(th, td) { border: var(--line-width) solid var(--border-primary); }
+/* The head, and the first column */
+:is(thead th, tbody td:first-child) { background: var(--head); }
+/* Every second row */
+tbody tr:nth-child(even) { background: var(--stripe); }
+
+/* ==== Code ==== */
+
+/* In a sentence */
+:not(pre) > code { padding: .3em .6em; background: var(--bg-block); }
+/* A block of code */
+pre { border: var(--line-width) solid var(--border-primary); background: var(--bg-block); }

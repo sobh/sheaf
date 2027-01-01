@@ -9,8 +9,7 @@ import (
 //go:embed files
 var files embed.FS
 
-// Files returns the built-in theme: page.html, colors.css, style.css,
-// highlight.css and sheaf.js.
+// Files returns the built-in theme: page.html, its stylesheets and scripts.
 func Files() fs.FS {
 	sub, err := fs.Sub(files, "files")
 	if err != nil {

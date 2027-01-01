@@ -8,7 +8,7 @@ import (
 )
 
 func page(src, title string, order int) *site.Page {
-	p := &site.Page{Src: src, Title: title}
+	p := &site.Page{Src: src, Out: strings.TrimSuffix(src, ".md") + ".html", Title: title}
 	if order != 0 {
 		p.Meta.Order = &order
 	}

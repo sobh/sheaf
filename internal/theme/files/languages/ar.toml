@@ -1,0 +1,73 @@
+# The texts of sheaf in Arabic. The name of each is the English text; what is in
+# braces is filled in. A file like this one in theme/languages/ of a site, such as
+# fr.toml, adds a language or changes some texts of this one.
+
+# What the language calls itself, for the button that leads to it
+"English" = "العربية"
+
+# The bars
+"Language" = "اللغة"
+"Menu" = "القائمة"
+"Sections" = "الأقسام"
+"Site" = "الموقع"
+"Pages" = "الصفحات"
+"Breadcrumbs" = "مسار الصفحة"
+"Previous and next" = "السابق والتالي"
+"On this page" = "في هذه الصفحة"
+"Linked from" = "صفحات تشير إلى هنا"
+"Collapse all" = "طي الكل"
+"Expand all" = "توسيع الكل"
+
+# What readers can switch
+"Settings" = "الإعدادات"
+"Style" = "النمط"
+"Mode" = "الوضع"
+"system" = "حسب النظام"
+"light" = "فاتح"
+"dark" = "داكن"
+"Temperature" = "حرارة الألوان"
+"cold" = "باردة"
+"cool" = "مائلة للبرودة"
+"neutral" = "محايدة"
+"warm" = "دافئة"
+"hot" = "حارة"
+
+# Callouts
+"Note" = "ملاحظة"
+"Tip" = "نصيحة"
+"Important" = "مهم"
+"Warning" = "تحذير"
+"Caution" = "احترس"
+
+# Code, equations, and diagrams
+"Copy" = "نسخ"
+"Copied" = "تم النسخ"
+"Could not copy" = "تعذّر النسخ"
+"Diagram" = "مخطط"
+"Contents" = "المحتويات"
+"Full screen" = "ملء الشاشة"
+"Show the diagram in full screen" = "عرض المخطط بملء الشاشة"
+"Zoom in" = "تكبير"
+"Zoom out" = "تصغير"
+"Show all" = "عرض الكل"
+"Close" = "إغلاق"
+
+# The search
+"Search" = "بحث"
+"1 result" = "نتيجة واحدة"
+"{n} results" = "عدد النتائج: {n}"
+"The best {most} of {n} results" = "أفضل {most} من {n} نتيجة"
+"{results} for similar words" = "{results} (لكلمات مشابهة)"
+"Nothing found" = "لا توجد نتائج"
+"The search could not be loaded" = "تعذّر تحميل البحث"
+
+# The pages that sheaf makes
+"A–Z" = "أ–ي"
+"Every page and heading, A–Z." = "كل الصفحات والعناوين بالترتيب الأبجدي."
+"Tags" = "الوسوم"
+"Every tag, with its pages." = "كل الوسوم وصفحاتها."
+"Filter tags" = "تصفية الوسوم"
+"No tag has this in its name." = "لا يوجد وسم بهذا الاسم."
+"Tagged {tag}" = "الوسم: {tag}"
+"1 page tagged {tag}." = "صفحة واحدة بالوسم {tag}."
+"{n} pages tagged {tag}." = "عدد الصفحات بالوسم {tag}: {n}."

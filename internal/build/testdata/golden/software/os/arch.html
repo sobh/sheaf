@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr" data-style="cards" data-temperature="neutral">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,24 +11,32 @@
 <meta property="og:type" content="website">
 <link rel="canonical" href="https://example.org/notes/software/os/arch.html">
 <meta property="og:url" content="https://example.org/notes/software/os/arch.html">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="../../colors.css">
-<link rel="stylesheet" href="../../style.css">
-<link rel="stylesheet" href="../../highlight.css">
+<meta name="theme-color" content="#f8f8f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+<style>@import url("../../colors.css") layer(sheaf);</style>
+<style>@import url("../../temperature.css") layer(sheaf);</style>
+<style>@import url("../../style.css") layer(sheaf);</style>
+<style>@import url("../../styles/cards.css") layer(sheaf);</style>
+<style>@import url("../../highlight.css") layer(sheaf);</style>
 </head>
 <body>
 <header>
-<button class="menu-button" popovertarget="site-nav" aria-label="Menu">☰</button>
-<a class="brand" href="../../index.html">Notes</a>
+<button class="menu-button" type="button" popovertarget="site-nav" aria-label="Menu">
+<span class="icon open-menu"></span>
+</button>
+<a class="site-name" href="../../index.html">Notes</a>
 <nav aria-label="Sections">
 <ul>
-<li><a href="../index.html" aria-current="true">Software</a></li>
+<li><a href="../index.html" aria-current="true">Software</a>
+<div class="dropdown"><ul>
+<li><a href="index.html">Operating Systems</a></li>
+</ul></div></li>
 </ul>
 </nav>
 <nav class="site-links" aria-label="Site">
-<a href="../../a-z.html">A–Z</a>
-<a href="../../tags.html">Tags</a>
+<button class="open-search" type="button" data-root="../../" data-index="../../search-index.js" aria-label="Search" title="Search" hidden><span class="icon search-site"></span></button>
+<a href="../../a-z.html" aria-label="A–Z" title="A–Z"><span class="icon a-z"></span></a>
+<a href="../../tags.html" aria-label="Tags" title="Tags"><span class="icon tags"></span></a>
 </nav>
 </header>
 <nav id="site-nav" class="menu" popover aria-label="Pages">
@@ -45,7 +53,7 @@
 <main>
 <article data-pagefind-body>
 <nav class="breadcrumbs" aria-label="Breadcrumbs">
-<a href="../../index.html">Notes</a> › <a href="../index.html">Software</a> › <a href="index.html">Operating Systems</a>
+<a href="../../index.html">Notes</a> <span class="icon breadcrumb-separator"></span> <a href="../index.html">Software</a> <span class="icon breadcrumb-separator"></span> <a href="index.html">Operating Systems</a>
 </nav>
 <details class="toc-narrow">
 <summary>On this page</summary>
@@ -60,8 +68,10 @@
 <p>Use the <a href="void.html">Void</a> notes for runit.</p>
 </aside>
 <h2 id="install">Install</h2>
+<div class="code-box line-numbers" data-language="sh" data-name="Shell">
 <pre class="chroma"><code><span class="line"><span class="cl">pacstrap /mnt base
-</span></span></code></pre><h2 id="install-1">Install</h2>
+</span></span></code></pre></div>
+<h2 id="install-1">Install</h2>
 <p>Again, to test repeated IDs.</p>
 
 <footer class="page-tags">
@@ -72,31 +82,37 @@
 </ul>
 </footer>
 <nav class="pager" aria-label="Previous and next">
-<a rel="prev" href="index.html">← Operating Systems</a>
-<a rel="next" href="void.html">Void →</a>
+<a rel="prev" href="index.html"><span class="icon nav-previous"></span>Operating Systems</a>
+<a rel="next" href="void.html">Void<span class="icon nav-next"></span></a>
 </nav>
 </article>
 </main>
 <aside>
-<nav class="toc" aria-label="On this page">
-<p class="aside-title">On this page</p>
+<nav class="toc" aria-label="On this page"><details open>
+<summary class="aside-title" aria-label="On this page" title="On this page"><span class="icon on-this-page"></span></summary>
 <ul>
 <li class="toc-2"><a href="#install">Install</a></li>
 <li class="toc-2"><a href="#install-1">Install</a></li>
 </ul>
-</nav>
-<nav class="backlinks" aria-label="Linked from">
-<p class="aside-title">Linked from</p>
+</details></nav>
+<nav class="backlinks" aria-label="Linked from"><details open>
+<summary class="aside-title" aria-label="Linked from" title="Linked from"><span class="icon linked-from"></span></summary>
 <ul>
 <li><a href="../../interests.html">Interests</a></li>
 <li><a href="index.html">Operating Systems</a></li>
 <li><a href="void.html">Void</a></li>
 </ul>
-</nav>
+</details></nav>
 </aside>
 <script src="../../sheaf.js" defer></script>
+<script src="../../search.js" defer></script>
 </body>
 </html>
+
+
+
+
+
 
 
 

@@ -13,13 +13,13 @@ import (
 func parse(t *testing.T, src string) *site.Page {
 	t.Helper()
 	p := &site.Page{Src: "notes/open-bsd_install.md", Body: []byte(src)}
-	Parse(New(), p)
+	Parse(New(false, false), p)
 	return p
 }
 
 func render(t *testing.T, p *site.Page) string {
 	t.Helper()
-	html, err := Render(New(), p)
+	html, err := Render(New(false, false), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestHeadingIDsLikeGitHub(t *testing.T) {
 
 func TestTitleFromFrontMatterThenH1ThenFile(t *testing.T) {
 	p := &site.Page{Src: "a.md", Meta: site.Meta{Title: "From meta"}, Body: []byte("# From H1\n")}
-	Parse(New(), p)
+	Parse(New(false, false), p)
 	if p.Title != "From meta" {
 		t.Errorf("title = %q, want front matter", p.Title)
 	}
@@ -140,6 +140,14 @@ func TestRepeatedHeadingIDsNeverCollide(t *testing.T) {
 	}
 }
 
+// The box scrolls, so the table in it can be as wide as the text.
+func TestTableIsInABox(t *testing.T) {
+	got := render(t, parse(t, "| A | B |\n| - | -: |\n| 1 | 2 |\n"))
+	if !strings.HasPrefix(got, "<div class=\"table-box\">\n<table>\n<thead>") || !strings.HasSuffix(got, "</table>\n</div>\n") {
+		t.Errorf("got %s", got)
+	}
+}
+
 func TestRawHTMLPassesThrough(t *testing.T) {
 	p := parse(t, "Press <kbd>Ctrl</kbd>+<kbd>C</kbd>.\n")
 	if got := render(t, p); !strings.Contains(got, "<kbd>Ctrl</kbd>") {
@@ -175,5 +183,75 @@ func TestCodeIsHighlightedWithClasses(t *testing.T) {
 	}
 	if strings.Contains(got, "style=") {
 		t.Error("highlighting must use classes, not inline colours")
+	}
+}
+
+// The language after the fence is on the box around the code, for the theme to
+// show, as it was written and by its proper name. Code without one, or plain
+// text, has no box.
+func TestCodeNamesItsLanguage(t *testing.T) {
+	for src, want := range map[string]string{
+		"```go\nreturn 1\n```\n": "<div class=\"code-box\" data-language=\"go\" data-name=\"Go\">\n<pre class=\"chroma\">",
+		"```xyz\nfoo <b>\n```\n": "<div class=\"code-box\" data-language=\"xyz\" data-name=\"Xyz\">\n<pre><code class=\"language-xyz\">foo &lt;b&gt;\n</code></pre>\n</div>\n",
+		"```a\"b<c\nfoo\n```\n":  `data-language="a&quot;b&lt;c" data-name="a&quot;b&lt;c"`,
+		"```\nplain\n```\n":      "<pre><code>plain\n</code></pre>\n",
+		"```text\nplain\n```\n":  `<pre class="chroma">`,
+	} {
+		got := render(t, parse(t, src))
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+		named := !strings.HasPrefix(src, "```\n") && !strings.HasPrefix(src, "```text")
+		if strings.Contains(got, "code-box") != named {
+			t.Errorf("%q: a box = %v, want %v", src, !named, named)
+		}
+
+	}
+}
+
+func TestLanguageNames(t *testing.T) {
+	for in, want := range map[string]string{
+		"python": "Python", "py": "Python", "Python": "Python", "rust": "Rust", "js": "JavaScript", "css": "CSS", "c++": "C++",
+		"sh": "Shell", "shell": "Shell", "bash": "Bash", "zsh": "Zsh", "console": "Console", "md": "Markdown", "tex": "TeX", "latex": "LaTeX",
+		"dockerfile": "Dockerfile", "vue": "Vue", "nginx": "Nginx", "env": "Env",
+		// Not known to the highlighter
+		"mermaid": "Mermaid", "crontab": "Crontab", "tmux.conf": "tmux.conf", "main.go": "main.go", "MyLang": "MyLang", "my-lang": "my-lang",
+	} {
+		if got := languageName(in); got != want {
+			t.Errorf("%s: got %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Lines are numbered by the theme, so the numbers are never in the code. The
+// fence can say otherwise than the site.
+func TestLineNumbers(t *testing.T) {
+	const numbered = `class="code-box line-numbers"`
+	for _, tt := range []struct {
+		site bool
+		info string
+		want bool
+	}{
+		{true, "go", true},
+		{false, "go", false},
+		{true, "go {linenos=false}", false},
+		{false, "go {linenos=true}", true},
+		{true, "text", false}, // a tree or some output
+		{false, "text {linenos=true}", true},
+		{true, "", false},
+	} {
+		p := &site.Page{Src: "a.md", Body: []byte("```" + tt.info + "\na\nb\n```\n")}
+		md := New(tt.site, false)
+		Parse(md, p)
+		html, err := Render(md, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(html), numbered); got != tt.want {
+			t.Errorf("site %v, %q: numbered = %v in\n%s", tt.site, tt.info, got, html)
+		}
+		if strings.Contains(string(html), `class="ln`) {
+			t.Errorf("%q: the numbers are in the code:\n%s", tt.info, html)
+		}
 	}
 }

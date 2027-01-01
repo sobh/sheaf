@@ -20,6 +20,7 @@ func fakeMmdc(t *testing.T) (command, log string) {
 	command = filepath.Join(dir, "mmdc")
 	script := `#!/bin/sh
 if [ "$1" = --version ]; then echo 11.0.0; exit 0; fi
+args=$*
 while [ $# -gt 0 ]; do
 	case $1 in
 	-i) in=$2; shift ;;
@@ -29,11 +30,12 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-echo render >>"` + log + `"
+echo "render $args" >>"` + log + `"
 [ -n "$cfg" ] && cat "$cfg" >>"` + log + `"
 if grep -q fail "$in"; then echo "Parse error on line 1" >&2; echo more >&2; exit 1; fi
 if grep -q nosvg "$in"; then echo "<html>oops</html>" >"$out"; exit 0; fi
 if grep -q slow "$in"; then exec sleep 5; fi
+case $out in *.png) printf '\211PNG\r\n\032\nfake' >"$out"; exit 0 ;; esac
 printf '<svg id="%s">fake</svg>' "$id" >"$out"
 `
 	if err := os.WriteFile(command, []byte(script), 0o755); err != nil {
@@ -57,13 +59,13 @@ func calls(t *testing.T, log string) int {
 func page(t *testing.T, body string) *site.Page {
 	t.Helper()
 	p := &site.Page{Src: "a.md", Out: "a.html", Body: []byte(body), BodyLine: 1}
-	markdown.Parse(markdown.New(), p)
+	markdown.Parse(markdown.New(false, false), p)
 	return p
 }
 
 func render(t *testing.T, p *site.Page) string {
 	t.Helper()
-	html, err := markdown.Render(markdown.New(), p)
+	html, err := markdown.Render(markdown.New(false, false), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,5 +239,38 @@ func TestEmptyBlockIsSkippedWithWarning(t *testing.T) {
 func TestCacheKeyIsLengthPrefixed(t *testing.T) {
 	if cacheKey([]byte("ab"), []byte("c")) == cacheKey([]byte("a"), []byte("bc")) {
 		t.Error("fields run together")
+	}
+}
+
+// The page shows behind a diagram, whatever its colour.
+func TestDiagramsHaveNoGround(t *testing.T) {
+	command, log := fakeMmdc(t)
+	var ps site.Problems
+	New(command, t.TempDir()).Pages([]*site.Page{page(t, "```mermaid\ngraph ok\n```\n")}, &ps)
+	if b, _ := os.ReadFile(log); !strings.Contains(string(b), "-b transparent") {
+		t.Errorf("mmdc is not asked for a transparent ground: %q", b)
+	}
+}
+
+// A book gets pictures on white, as many devices do not show the text in SVG.
+func TestPicturesForABook(t *testing.T) {
+	command, log := fakeMmdc(t)
+	dir := t.TempDir()
+	const body = "```mermaid\ngraph ok\n```\n"
+	var ps site.Problems
+	New(command, dir).Pages([]*site.Page{page(t, body)}, &ps)
+	r := New(command, dir)
+	r.PNG = true
+	p := page(t, body)
+	r.Pages([]*site.Page{p}, &ps)
+	if got := render(t, p); !strings.Contains(got, `<img src="data:image/png;base64,`) || strings.Contains(got, "<svg") || len(ps.List) != 0 {
+		t.Errorf("got %s, problems %v", got, ps.List)
+	}
+	if b, _ := os.ReadFile(log); !strings.Contains(string(b), "-b white") || calls(t, log) != 2 {
+		t.Errorf("calls: %q", b)
+	}
+	r.Pages([]*site.Page{page(t, body)}, &ps)
+	if calls(t, log) != 2 {
+		t.Error("a picture is not cached")
 	}
 }

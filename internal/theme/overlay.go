@@ -27,12 +27,12 @@ func (o overlay) Open(name string) (fs.File, error) {
 }
 
 // Assets lists the theme files copied into the output (everything but
-// page.html), each with where to read it.
+// page.html, epub.css, the translations, and the styles, see StyleCSS), each with where to read it.
 func Assets(dir string) (map[string]string, map[string][]byte, error) {
 	fromDisk := map[string]string{} // output path → file on disk
 	builtIn := map[string][]byte{}  // output path → embedded data
 	err := fs.WalkDir(Files(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || p == "page.html" {
+		if err != nil || d.IsDir() || !isAsset(p) {
 			return err
 		}
 		data, err := fs.ReadFile(Files(), p)
@@ -57,6 +57,11 @@ func Assets(dir string) (map[string]string, map[string][]byte, error) {
 		delete(builtIn, p)
 	})
 	return fromDisk, builtIn, err
+}
+
+// isAsset reports a theme file that a site has as it is.
+func isAsset(p string) bool {
+	return p != "page.html" && p != "epub.css" && !isStyle(p) && !strings.HasPrefix(p, "languages/")
 }
 
 // walkTheme calls add for each regular file under dir/rel, following
@@ -94,7 +99,7 @@ func walkTheme(dir, rel string, seen map[string]bool, add func(string)) error {
 			}
 		case !info.Mode().IsRegular():
 			return fmt.Errorf("theme: %s is not a regular file", path.Join("theme", p))
-		case p != "page.html":
+		case isAsset(p):
 			add(p)
 		}
 	}

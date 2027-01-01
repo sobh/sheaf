@@ -2,163 +2,62 @@
 package main
 
 import (
-	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
-	"net"
 	"os"
-	"os/signal"
-	"path/filepath"
-	"strings"
-	"syscall"
 
-	"github.com/sobh/sheaf/internal/build"
-	"github.com/sobh/sheaf/internal/report"
-	"github.com/sobh/sheaf/internal/serve"
-	"github.com/sobh/sheaf/internal/theme"
+	"github.com/spf13/cobra"
 )
-
-const usage = `Usage:
-  sheaf build [-o, --output DIR] [ROOT]
-                    build the site (default output: ROOT/public)
-  sheaf check [ROOT]
-                    check links and anchors, write nothing
-  sheaf serve [-a, --addr ADDR] [ROOT]
-                    build, serve at ADDR (default 127.0.0.1:8080) and
-                    rebuild on every change
-  sheaf theme [ROOT]
-                    copy the built-in theme into ROOT/theme to customise it
-  sheaf help        show this help
-
-Flags may come before or after ROOT. -h, --help shows this help.
-
-ROOT is the site's folder (default: the current folder).
-`
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run is main without the exit, for tests. It returns the exit code: 0 for
-// a clean build, 1 for problems or a failed build, 2 for bad usage.
+// errReported is the error of a command that has said what is wrong itself.
+var errReported = errors.New("reported")
+
+// errUsage wraps a mistake on the command line that a command finds.
+type errUsage struct{ error }
+
+// run is main without the exit, for tests. It returns the exit code: 0 when it
+// is done, 1 for errors in the site or a command that failed, 2 for bad usage.
 func run(args []string, stdout, stderr io.Writer) int {
+	root := newCommand()
+	root.SetArgs(args)
+	root.SetOut(stdout)
+	root.SetErr(stderr)
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+		root.SetOut(stderr)
+		_ = root.Help()
 		return 2
 	}
-	cmd, args := args[0], args[1:]
-	switch cmd {
-	case "help", "-h", "--help":
-		fmt.Fprint(stdout, usage)
+	// An error before a command runs is one in how it was called
+	started := false
+	before := root.PersistentPreRun
+	root.PersistentPreRun = func(c *cobra.Command, args []string) {
+		started = true
+		before(c, args)
+	}
+	c, err := root.ExecuteC()
+	switch {
+	case err == nil:
 		return 0
-	case "build", "check", "serve", "theme":
-	default:
-		fmt.Fprintf(stderr, "sheaf: unknown command %q\n\n%s", cmd, usage)
-		return 2
-	}
-	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	flags.Usage = func() {}
-	var output string
-	if cmd == "build" {
-		flags.StringVar(&output, "o", "", "output folder")
-		flags.StringVar(&output, "output", "", "output folder")
-	}
-	addr := "127.0.0.1:8080"
-	if cmd == "serve" {
-		flags.StringVar(&addr, "a", addr, "address")
-		flags.StringVar(&addr, "addr", addr, "address")
-	}
-	var roots []string
-	for {
-		if err := flags.Parse(args); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				fmt.Fprint(stdout, usage)
-				return 0
-			}
-			fmt.Fprintf(stderr, "sheaf: %v\n\n%s", err, usage)
-			return 2
-		}
-		if flags.NArg() == 0 {
-			break
-		}
-		roots = append(roots, flags.Arg(0))
-		args = flags.Args()[1:]
-	}
-	if len(roots) > 1 {
-		fmt.Fprintf(stderr, "sheaf: expected at most one ROOT\n\n%s", usage)
-		return 2
-	}
-	root := "."
-	if len(roots) == 1 {
-		root = roots[0]
-	}
-	if cmd == "serve" {
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			fmt.Fprintf(stderr, "sheaf: %v\n", err)
-			return 1
-		}
-		if !isLoopback(ln.Addr()) {
-			fmt.Fprintf(stderr, "sheaf: warning: serving on %s, reachable from other machines\n", ln.Addr())
-		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		if err := serve.Serve(ctx, ln, root, stderr); err != nil {
-			fmt.Fprintf(stderr, "sheaf: %v\n", err)
-			return 1
-		}
-		return 0
-	}
-	if cmd == "theme" {
-		dir := filepath.Join(root, "theme")
-		names, err := theme.Export(dir)
-		if err != nil {
-			fmt.Fprintf(stderr, "sheaf: %v\n", err)
-			return 1
-		}
-		fmt.Fprintf(stdout, "copied %s to %s: %s\n", report.Plural(len(names), "file"), dir, strings.Join(names, ", "))
-		return 0
-	}
-	outDir := output
-	if outDir == "" {
-		outDir = filepath.Join(root, "public")
-	}
-	res, err := build.Run(build.Options{Root: root, Out: outDir, Write: cmd == "build"})
-	if err != nil {
-		fmt.Fprintf(stderr, "sheaf: %v\n", err)
+	case errors.Is(err, errReported):
 		return 1
 	}
-	warnings := report.Problems(stderr, root, &res.Problems)
-	if res.FailedPages > 0 {
-		done := "built"
-		if cmd == "check" {
-			done = "checked"
-		}
-		fmt.Fprintf(stderr, "%s failed, %d %s\n", report.Plural(res.FailedPages, "page"), res.Pages-res.FailedPages, done)
+	fmt.Fprintf(stderr, "sheaf: %v\n", err)
+	if started && !errors.As(err, new(errUsage)) {
 		return 1
 	}
-	if n := res.Problems.Errors(); n > 0 {
-		fmt.Fprintf(stderr, "%s found, nothing written\n", report.Plural(n, "error"))
-		return 1
-	}
-	if cmd == "build" {
-		fmt.Fprintf(stdout, "%s built in %s", report.Plural(res.Pages, "page"), outDir)
-	} else {
-		fmt.Fprintf(stdout, "%s checked", report.Plural(res.Pages, "page"))
-	}
-	if warnings > 0 {
-		fmt.Fprintf(stdout, ", %s", report.Plural(warnings, "warning"))
-	}
-	fmt.Fprintln(stdout)
-	return 0
+	fmt.Fprintf(stderr, "Try: %s --help\n", c.CommandPath())
+	return 2
 }
 
-// isLoopback reports whether addr only accepts connections from this
-// machine. An unspecified address (0.0.0.0, ::) is not loopback.
-func isLoopback(addr net.Addr) bool {
-	tcp, ok := addr.(*net.TCPAddr)
-	return ok && tcp.IP.IsLoopback()
+func isFolder(name string) error {
+	info, err := os.Stat(name)
+	if errors.Is(err, os.ErrNotExist) || err == nil && !info.IsDir() {
+		return fmt.Errorf("%s: no such folder", name)
+	}
+	return err
 }

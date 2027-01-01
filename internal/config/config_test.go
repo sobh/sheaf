@@ -37,12 +37,18 @@ command = ""
 		t.Fatal(err)
 	}
 	want := Config{
-		Title:    "Notes",
-		URL:      "https://example.org/notes/",
-		Search:   "pagefind",
-		Sections: []string{"software", "trading"},
-		Exclude:  []string{"lists/scripts"},
-		Mermaid:  Mermaid{Command: ""},
+		Title:          "Notes",
+		Language:       "en",
+		URL:            "https://example.org/notes/",
+		Search:         "pagefind",
+		Sections:       []string{"software", "trading"},
+		Exclude:        []string{"lists/scripts"},
+		Style:          "cards",
+		DropdownLevels: 1,
+		LineNumbers:    true,
+		AZ:             true,
+		Mermaid:        Mermaid{Command: ""},
+		Math:           Math{Command: "pandoc"},
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("got %+v, want %+v", cfg, want)
@@ -85,14 +91,69 @@ func TestLoadRejectsUnknownKeys(t *testing.T) {
 	}
 }
 
-func TestSearchMustBePagefind(t *testing.T) {
-	for data, ok := range map[string]bool{`search = "pagefind"`: true, `search = "lunr"`: false} {
+func TestSearchIsChecked(t *testing.T) {
+	if Default().Search != "built-in" {
+		t.Error("a site has no search at first")
+	}
+	for data, ok := range map[string]bool{`search = "built-in"`: true, `search = "pagefind"`: true, `search = ""`: true, `search = "lunr"`: false} {
 		root := t.TempDir()
 		if err := os.WriteFile(filepath.Join(root, File), []byte(data), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := Load(root); (err == nil) != ok {
 			t.Errorf("%s: err = %v", data, err)
+		}
+	}
+}
+
+func TestLookIsChecked(t *testing.T) {
+	for data, ok := range map[string]bool{
+		`temperature = "cool"`:                        true,
+		`temperature = "boiling"`:                     false,
+		`switches = ["mode", "temperature", "style"]`: true,
+		`switches = ["sound"]`:                        false,
+	} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, File), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(root); (err == nil) != ok {
+			t.Errorf("%s: err = %v", data, err)
+		}
+	}
+}
+
+func TestLoadLinks(t *testing.T) {
+	load := func(data string) (Config, error) {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, File), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return Load(root)
+	}
+	cfg, err := load("[[links]]\ntitle = \"Git\"\nurl = \"https://git.example/\"\nicon = \"images/git.svg\"\n\n" +
+		"[[links]]\ntitle = \"Write\"\nurl = \"mailto:me@example.org\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Link{
+		{Title: "Git", URL: "https://git.example/", Icon: "images/git.svg"},
+		{Title: "Write", URL: "mailto:me@example.org"},
+	}
+	if !reflect.DeepEqual(cfg.Links, want) {
+		t.Errorf("got %+v, want %+v", cfg.Links, want)
+	}
+	for data, want := range map[string]string{
+		`url = "https://a.example"`:                                   "title",
+		`title = "A"`:                                                 "must start with",
+		"title = \"A\"\nurl = \"javascript:alert(1)\"":                "must start with",
+		"title = \"A\"\nurl = \"a.example\"":                          "must start with",
+		"title = \"A\"\nurl = \"https://\"":                           "must start with",
+		"title = \"A\"\nurl = \"https://a.example\"\nicn = \"x\"":     "unknown key",
+		"title = \"A\"\nurl = \"https://a.example\"\nicon = \"../x\"": "static/",
+	} {
+		if _, err := load("[[links]]\n" + data + "\n"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want one with %q", data, err, want)
 		}
 	}
 }

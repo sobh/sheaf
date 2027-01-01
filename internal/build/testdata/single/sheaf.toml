@@ -1,2 +1,4 @@
+tags = true
+
 [mermaid]
 command = ""

@@ -1,0 +1,1 @@
+sheafIndex = [{"u":"about.html","t":"About","s":[["","","A page about me. Home"]]},{"u":"index.html","t":"My notes","s":[["","","Read about or links."]]},{"u":"links.html","t":"Links","g":["web"],"s":[["","","Some links. About"]]}];

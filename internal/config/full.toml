@@ -1,0 +1,131 @@
+# sheaf.toml: the settings of this site. Every key is optional.
+
+# The name of the site: in the top bar, and in the title of every page.
+# Without it: the title of the home page, or else the name of this folder.
+title = "Notes"
+
+# The language of the site: "en", "ar", "pt-BR". The words of sheaf are in it, if
+# sheaf or theme/languages/ has them, and Arabic and others are from right to
+# left. A page can have another one, with "language" in its front matter.
+# Without it: "en".
+language = "en"
+
+# The folder with the Markdown, from the folder of this file. static/, theme/
+# and public/ stay next to this file.
+# Without it: the Markdown is in the same folder as this file.
+content = "content"
+
+# The address where the site will be published, with http:// or https://.
+# It is for search engines and link previews: canonical links and sitemap.xml,
+# and robots.txt when the site is at the top of its domain.
+# Without it: none of these. Links between pages work either way.
+url = "https://example.org/notes/"
+
+# The order of the sections in the top bar. A section is a folder at the top of
+# the pages; use the folder's name, not its title. The rest come after these.
+# Without it: by "order" in each folder's index.md, then A-Z.
+sections = ["software", "trading"]
+
+# The list below a section in the top bar, for readers who point at it: how many
+# levels of pages and folders it has. 0 turns the lists off.
+# Without it: 1, what is right in the section.
+dropdown-levels = 1
+
+# Numbers beside the lines of code, where the language is named.
+# Without it: true.
+line-numbers = true
+
+# The A-Z page, with every page and its headings, and its button in the top bar.
+# Without it: true.
+pages-index = true
+
+# The tags of the pages: below each page, on a page for each tag, and with a
+# button in the top bar, once a page has a tag. Search knows them in any case.
+# Without it: false.
+tags = true
+
+# Files and folders to leave out of the site, from the top of the pages.
+# A folder takes all that is in it along. * is any text without a /, and ? is
+# one character: "drafts", "*/old", "notes/2019-*.md".
+# Without it: nothing is left out. Pages with "draft: true" always are.
+exclude = ["lists/scripts"]
+
+# The search, with a button in the top bar: "built-in", "pagefind", or "" for
+# none. With "pagefind", run this after each build: pagefind --site public
+# Without it: "built-in".
+search = "built-in"
+
+# The look: "plain", "airy", "compact", "cards", or a style of your own, which
+# is the name of a file in theme/styles/ without .css, or of a folder there.
+# Without it: "cards".
+style = "cards"
+
+# How warm the greys and the background are:
+# "cold", "cool", "neutral", "warm" or "hot".
+# Without it: "neutral".
+temperature = "neutral"
+
+# The buttons at the top right, for what readers can change themselves:
+#   "mode"         light, dark, or as their system
+#   "temperature"  those in "temperatures" below
+#   "style"        those in "styles" below
+# What is set above is what they see first. Their browser keeps the choice.
+# Without it: no buttons, and no script for them.
+switches = ["mode", "temperature", "style"]
+
+# The styles that readers can choose, in this order. "style" above is one of them.
+# Without it: all of them, sheaf's first, then yours.
+styles = ["cards", "plain", "airy", "compact"]
+
+# The temperatures that readers can choose, in this order. "temperature" above is
+# one of them.
+# Without it: all five.
+temperatures = ["cool", "neutral", "warm"]
+
+# One button for all of those and the languages, in place of one each.
+# Without it: false.
+settings-button = true
+
+# The other languages of the site, one [[translations]] for each. The translation
+# of page.md is page.ar.md or ar/page.md, and its site is in ar/. "title" is the name of the
+# site in that language; without it, the one above.
+# Keep them below all the keys above, which would belong to them otherwise.
+# Without it: one language, and no button for others.
+[[translations]]
+language = "ar"
+title = "ملاحظات"
+
+# Links of your own at the right of the top bar, one [[links]] for each, in this
+# order. "title" and "url" are needed; the url starts with https://, http:// or
+# mailto:. "icon" is "github", "gitlab", "codeberg", "forgejo", "sourcehut",
+# "git" (a branch, for any other place with code), "blog" (a quill), or a picture
+# in static/, such as "images/me.svg". It takes the colour of the other icons.
+# Without "icon", the title is shown, and on a phone it is in the menu.
+# Keep them below all the keys above, which would belong to the link otherwise.
+# Without it: only the icons of sheaf.
+[[links]]
+title = "GitHub"
+url = "https://github.com/me/notes"
+icon = "github"
+
+[[links]]
+title = "Forum"
+url = "https://forum.example/"
+
+# Diagrams. Keep this part and the next last: a key below [mermaid] belongs to
+# it.
+[mermaid]
+
+# The program that draws mermaid blocks when the site is built: a name on your
+# PATH, or a full path. sheaf runs it, so build only sites that you trust.
+# "" turns it off, and diagrams stay as code.
+# Without it: "mmdc".
+command = "mmdc"
+
+# Mathematics: equations between dollars.
+[math]
+
+# The program that converts equations when the site is built, as above.
+# "" turns mathematics off, and dollars are only text.
+# Without it: "pandoc".
+command = "pandoc"

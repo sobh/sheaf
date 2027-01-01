@@ -1,0 +1,84 @@
+/* The look of a book made by sheaf export. A device for reading knows little CSS,
+ * and its reader chooses the letters and the colours, so there is not much here. */
+h1, h2, h3, h4, h5, h6 {
+	line-height: 1.25;
+	page-break-after: avoid;
+	break-after: avoid;
+}
+
+img {
+	max-width: 100%;
+	height: auto;
+	background-color: white; /* a clear picture in a dark book */
+}
+
+figure {
+	margin: 1em 0;
+	text-align: center;
+}
+
+pre {
+	margin: .5em 0 1em;
+	padding: .5em;
+	border: 1px solid;
+	font-size: .8em;
+	text-align: left;
+	white-space: pre-wrap; /* a book cannot scroll */
+	word-wrap: break-word;
+}
+
+code, kbd {
+	font-family: monospace;
+}
+
+.code-file, .tab-name {
+	margin: 1em 0 0;
+	font-size: .8em;
+	font-weight: bold;
+}
+
+/* Code, for a screen without colours */
+.chroma .k, .chroma .kd, .chroma .kn, .chroma .kr, .chroma .kt, .chroma .nt {
+	font-weight: bold;
+}
+
+.chroma .c, .chroma .c1, .chroma .cm, .chroma .ch {
+	font-style: italic;
+}
+
+blockquote {
+	margin: 1em;
+}
+
+table {
+	margin: 1em 0;
+	border-collapse: collapse;
+	font-size: .9em;
+}
+
+th, td {
+	padding: .3em .5em;
+	border: 1px solid;
+	vertical-align: top;
+}
+
+.callout {
+	margin: 1em 0;
+	padding: .5em 1em;
+	border: 1px solid;
+}
+
+.callout-title {
+	margin: 0;
+	font-weight: bold;
+}
+
+.math-block {
+	margin: 1em 0;
+	text-align: center;
+}
+
+nav ol {
+	list-style: none;
+	padding: 0 1em;
+}

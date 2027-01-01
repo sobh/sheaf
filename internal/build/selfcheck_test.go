@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,8 +14,8 @@ import (
 )
 
 // TestSelfCheck builds the fixture site and checks every page it wrote: each
-// internal link and anchor resolves, ids are unique, the only script is
-// sheaf.js, and the menu is a popover.
+// internal link and anchor resolves, ids are unique, the only scripts
+// are sheaf.js and search.js, and the menu is a popover.
 func TestSelfCheck(t *testing.T) {
 	selfCheck(t, "testdata/site")
 }
@@ -34,7 +35,7 @@ func TestSelfCheckSubpath(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := writeSite(t, map[string]string{
-		"sheaf.toml":     "url = \"https://example.com/notes/\"\nsearch = \"pagefind\"\n[mermaid]\ncommand = \"" + mmdc + "\"\n",
+		"sheaf.toml":     "url = \"https://example.com/notes/\"\nsearch = \"pagefind\"\ntags = true\n[mermaid]\ncommand = \"" + mmdc + "\"\n",
 		"index.md":       "# Home\n\n[Docs](docs/) [A](docs/a.md#alpha)\n",
 		"docs/index.md":  "---\ntags: [one, two]\n---\n# Docs\n\n[Home](../index.md)\n",
 		"docs/a.md":      "---\ntags: one\n---\n# A\n\n## Alpha\n\n[up](../index.md) [self](#alpha)\n",
@@ -94,8 +95,8 @@ func selfCheck(t *testing.T, root string) (out string) {
 			if n.Data == "nav" && hasAttr(n, "popover") {
 				popovers++
 			}
-			if n.Data == "script" && path.Base(attr(n, "src")) != "sheaf.js" {
-				t.Errorf("%s: a script other than sheaf.js: %q", page, attr(n, "src"))
+			if n.Data == "script" && !slices.Contains([]string{"sheaf.js", "search.js"}, path.Base(attr(n, "src"))) {
+				t.Errorf("%s: a script other than sheaf.js and search.js: %q", page, attr(n, "src"))
 			}
 			var links []string
 			for _, key := range []string{"href", "src"} {

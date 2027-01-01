@@ -10,8 +10,8 @@ import (
 	"github.com/sobh/sheaf/internal/site"
 )
 
-// Node is a folder or a page in the tree. A folder's Page is its index.md,
-// or nil when it has none.
+// Node is a folder or a page in the tree. A folder's Page is its index.md
+// or README.md, or nil when it has neither.
 type Node struct {
 	Dir      string // a folder's slash path from the root; "" for a page
 	Page     *site.Page
@@ -67,8 +67,8 @@ func Build(pages []*site.Page, sections []string) *Tree {
 		return n
 	}
 	for _, p := range pages {
-		dir := path.Dir(p.Src)
-		if path.Base(p.Src) == "index.md" {
+		dir := path.Dir(p.Place())
+		if p.IsIndex() {
 			n := folder(dir)
 			n.Page = p
 			t.byPage[p] = n

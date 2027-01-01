@@ -1,5 +1,5 @@
 // Package tags gives pages their tags: their own front matter tags plus
-// those of every index.md above them, and groups pages by tag.
+// those of every index page above them, and groups pages by tag.
 package tags
 
 import (
@@ -38,15 +38,15 @@ func Normalize(tag string) string {
 	return name
 }
 
-// Assign sets each page's Tags: its own tags and those of every index.md
+// Assign sets each page's Tags: its own tags and those of every index page
 // in the folders above it (and in its own folder), normalised, without
 // duplicates, sorted. A page's own tag that is empty once normalised is
 // dropped with a warning at the page.
 func Assign(pages []*site.Page, ps *site.Problems) {
-	byDir := map[string][]string{} // folder → its index.md's own tags
+	byDir := map[string][]string{} // folder → its index page's own tags
 	for _, p := range pages {
-		if path.Base(p.Src) == "index.md" {
-			byDir[path.Dir(p.Src)] = p.Meta.Tags
+		if p.IsIndex() {
+			byDir[path.Dir(p.Place())] = p.Meta.Tags
 		}
 		for _, t := range p.Meta.Tags {
 			if Normalize(t) == "" {
@@ -64,7 +64,7 @@ func Assign(pages []*site.Page, ps *site.Problems) {
 			}
 		}
 		add(p.Meta.Tags)
-		for dir := path.Dir(p.Src); ; dir = path.Dir(dir) {
+		for dir := path.Dir(p.Place()); ; dir = path.Dir(dir) {
 			add(byDir[dir])
 			if dir == "." {
 				break

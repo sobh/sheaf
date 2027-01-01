@@ -1,6 +1,7 @@
 package theme
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,8 +11,17 @@ import (
 	"strings"
 )
 
-// Export copies the built-in theme files into dir (a site's theme/ folder)
-// to start customising them, and returns their names. It never overwrites:
+//go:embed custom.css
+var starter []byte
+
+// Start makes custom.css in dir (a site's theme/ folder): a place for changes,
+// with the usual ones ready in comments. It never overwrites.
+func Start(dir string) error {
+	return create(filepath.Join(dir, "custom.css"), starter)
+}
+
+// Export copies every built-in theme file into dir (a site's theme/ folder),
+// to replace whole files, and returns their names. It never overwrites:
 // if any of the files is already there, it copies nothing. If a copy fails
 // part way, the files it created are removed again.
 func Export(dir string) ([]string, error) {

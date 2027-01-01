@@ -34,8 +34,15 @@ var (
 // keeps scripts and HTML labels out of diagrams that are inlined in pages.
 const config = `{"securityLevel":"strict"}` + "\n"
 
+// ground is what is behind a diagram: nothing, so that the page shows.
+const ground = "transparent"
+
 // Renderer runs the diagram command and keeps its cache.
 type Renderer struct {
+	// PNG asks for pictures in place of SVG, for devices that do not show the text in
+	// that
+	PNG bool
+
 	command     string
 	cacheDir    string
 	version     string // the command's --version output; valid if haveVersion
@@ -82,7 +89,7 @@ func (r *Renderer) Pages(pages []*site.Page, ps *site.Problems) {
 				ps.Warnf(p.Src, line, "diagram: empty mermaid block; shown as code")
 				continue
 			}
-			svg, err := r.SVG(src.Bytes())
+			svg, err := r.Draw(src.Bytes())
 			var un errUnusable
 			if errors.As(err, &un) {
 				if !r.warned {
@@ -99,7 +106,11 @@ func (r *Renderer) Pages(pages []*site.Page, ps *site.Problems) {
 				ps.Warnf(p.Src, line, "diagram: %v; shown as code", err)
 				continue
 			}
-			b.Parent().ReplaceChild(b.Parent(), b, &markdown.Diagram{SVG: svg})
+			diagram := &markdown.Diagram{SVG: svg}
+			if r.PNG {
+				diagram = &markdown.Diagram{PNG: svg}
+			}
+			b.Parent().ReplaceChild(b.Parent(), b, diagram)
 		}
 	}
 }
@@ -198,8 +209,10 @@ func isSVG(out []byte) bool {
 	return bytes.HasPrefix(out, []byte("<svg"))
 }
 
-// SVG renders one diagram, from the cache when it has been rendered before.
-func (r *Renderer) SVG(src []byte) ([]byte, error) {
+func isPNG(out []byte) bool { return bytes.HasPrefix(out, []byte("\x89PNG\r\n")) }
+
+// Draw renders one diagram, from the cache when it has been rendered before.
+func (r *Renderer) Draw(src []byte) ([]byte, error) {
 	if r.unusable != nil {
 		return nil, r.unusable
 	}
@@ -213,8 +226,14 @@ func (r *Renderer) SVG(src []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	key := cacheKey([]byte(r.version), r.config, src)
-	cached := filepath.Join(r.cacheDir, key+".svg")
+	behind, ext, is, what := ground, ".svg", isSVG, "SVG"
+	var more []string
+	if r.PNG {
+		// For paper and dark books alike, and sharp on a fine screen
+		behind, ext, is, what, more = "white", ".png", isPNG, "PNG", []string{"-s", "2"}
+	}
+	key := cacheKey([]byte(r.version), r.config, []byte(behind), src)
+	cached := filepath.Join(r.cacheDir, key+ext)
 	if svg, err := os.ReadFile(cached); err == nil {
 		return svg, nil
 	}
@@ -231,7 +250,7 @@ func (r *Renderer) SVG(src []byte) ([]byte, error) {
 	if err := in.Close(); err != nil {
 		return nil, err
 	}
-	out, err := os.CreateTemp(r.cacheDir, key+".*.svg")
+	out, err := os.CreateTemp(r.cacheDir, key+".*"+ext)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +261,7 @@ func (r *Renderer) SVG(src []byte) ([]byte, error) {
 	defer cancel()
 	// -I gives the SVG's ids a prefix unique to this diagram, so two diagrams
 	// on one page don't share ids
-	cmd := exec.CommandContext(ctx, r.command, "-q", "-c", cfgPath, "-i", in.Name(), "-o", out.Name(), "-I", "d"+key[:12])
+	cmd := exec.CommandContext(ctx, r.command, append([]string{"-q", "-b", behind, "-c", cfgPath, "-i", in.Name(), "-o", out.Name(), "-I", "d" + key[:12]}, more...)...)
 	cmd.WaitDelay = time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -263,8 +282,8 @@ func (r *Renderer) SVG(src []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !isSVG(svg) {
-		return nil, fmt.Errorf("%s did not produce SVG", r.command)
+	if !is(svg) {
+		return nil, fmt.Errorf("%s did not produce %s", r.command, what)
 	}
 	// Atomic: the same key always holds the same content, so the last
 	// writer winning is fine

@@ -1,0 +1,107 @@
+/* Rounded surfaces, soft shadows, and filled colours */
+
+/* ==== Sizes and colours ==== */
+
+:root {
+	--text-width: 100ch; /* the card: the text, and the padding at its sides */
+	--card-padding: 2.5rem; /* a name of this style's own, used by main below */
+	--main-gap: 1.5rem; /* above and below the card */
+	--radius: .75rem; /* the corners of the card, callouts, tables and code */
+	--bg-block: light-dark(var(--bg-subtle), var(--bg-muted)); /* behind code and rows */
+	--diagram-bg: light-dark(var(--bg-primary), var(--bg-panel)); /* as the card */
+}
+
+/* ==== The page, and the card on it ==== */
+
+/* A little darker than the card, so that the card stands out */
+body { background: light-dark(var(--bg-subtle), var(--bg-primary)); }
+
+/* The card */
+main {
+	padding: 2rem var(--card-padding) 3rem; /* above, at the sides, below */
+	border-radius: var(--radius);
+	/* Not --bg-panel in light mode: that is white at every temperature */
+	background: light-dark(var(--bg-primary), var(--bg-panel));
+	box-shadow: 0 .125rem 1rem var(--shadow); /* a little down, and soft */
+}
+
+/* ==== The bars ==== */
+
+/* Links in the left part, the top bar and the right part: round, which shows
+ * under the pointer */
+:is(.menu, header li, body > aside) a { border-radius: .5rem; }
+
+/* The page and the section that are open */
+:is(.menu a[aria-current="page"], header li a[aria-current], .site-links a[aria-current]) {
+	background: var(--accent-subtle);
+	color: var(--accent-fg);
+}
+
+/* ==== Around the text ==== */
+
+/* The folders above the page, and the pages before and after it, are buttons */
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.breadcrumbs > :not(.icon) { padding: .1rem .6rem; border-radius: .5rem; background: var(--bg-block); }
+.pager a { padding: .35rem .85rem; border-radius: .5rem; background: var(--bg-block); }
+/* Under the pointer */
+:is(.breadcrumbs, .pager) a:hover { background: var(--accent-subtle); }
+
+/* ==== Headings ==== */
+
+/* Sizes are in em, so they grow with --text-size */
+h1 { margin-top: .5rem; font-size: 2.444em; }
+h2 { padding: 0; border: 0; font-size: 1.667em; } /* without the line of the shared layout */
+
+/* ==== Callouts ==== */
+
+/* Filled. Each kind sets the --callout-… names to its own colours */
+.callout {
+	padding: .5rem 1.25rem;
+	border-radius: var(--radius);
+	background: var(--callout-bg);
+	color: var(--callout-fg);
+}
+
+/* Links follow the callout's colour; what has a ground of its own does not */
+.callout a { color: inherit; }
+.callout :is(pre, table) { color: var(--fg-primary); }
+
+/* ==== Tables ==== */
+
+/* Corners are only round with separate borders */
+table { border: var(--line-width) solid var(--border-muted); border-collapse: separate; border-spacing: 0; border-radius: var(--radius); }
+:is(th, td) { padding: .5rem 1rem; }
+/* A line below each row, but not below the last one */
+:is(thead th, tbody tr:not(:last-child) td) { border-bottom: var(--line-width) solid var(--border-muted); }
+/* The head */
+thead th { background: var(--accent-solid); color: var(--accent-contrast); }
+/* Every second row */
+tbody tr:nth-child(even) { background: var(--bg-block); }
+
+/* ==== Code ==== */
+
+/* In a sentence. In a link it keeps the colour of the link */
+:not(pre) > code { padding: .3em .6em; background: var(--bg-block); }
+:not(pre, a) > code { color: var(--syntax-constant); }
+/* In a callout: shades of the callout's own colour */
+.callout :not(pre) > code { background: color-mix(in srgb, var(--callout-fg) 12%, var(--callout-bg)); }
+.callout :not(pre, a) > code { color: color-mix(in srgb, var(--callout-fg) 70%, var(--fg-primary)); }
+/* In the head of a table: as the text around it */
+thead th code { background: none; color: inherit; }
+.callout thead th > code { background: none; color: inherit; }
+/* A block of code */
+pre { background: var(--bg-block); }
+
+/* ==== Phones and narrow windows ==== */
+
+/* The card fills the screen, so it needs no corners, no shadow and no gap */
+@media not all and (min-width: 48rem) {
+	:root {
+		--card-padding: 1rem;
+		--main-gap: 0rem;
+	}
+
+	/* The same colour as the card */
+	body { background: light-dark(var(--bg-primary), var(--bg-panel)); }
+	main { padding-block: 1rem 3rem; border-radius: 0; box-shadow: none; }
+}
