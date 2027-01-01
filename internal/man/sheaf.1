@@ -1,0 +1,224 @@
+.\" A manual page of sheaf
+.Dd January 1, 2027
+.Dt SHEAF 1
+.Os
+.Sh NAME
+.Nm sheaf
+.Nd make a website of a folder of Markdown
+.Sh SYNOPSIS
+.Nm
+.Ar command
+.Op Ar option ...
+.Op Ar root
+.Sh DESCRIPTION
+.Nm
+reads the Markdown files in a folder and writes a website:
+notes, the documentation of a project, or a personal site.
+The folders are its structure, and the files stay ordinary Markdown.
+.Pp
+.Ar root
+is the folder of the site, where
+.Xr sheaf.toml 5
+is.
+Without it,
+.Nm
+uses the current folder.
+Options may stand before or after it.
+.Pp
+The commands are:
+.Bl -tag -width Ds
+.It Ic init Op Ar root
+Make
+.Ar root
+a site: a
+.Pa sheaf.toml
+with every setting explained, a home page in
+.Pa content
+if there are no pages yet, and a
+.Pa .gitignore .
+A folder that is not there is made.
+.Pp
+Files that are there stay.
+A
+.Pa .gitignore
+gets the lines that it lacks, at its end.
+With a
+.Pa sheaf.toml ,
+nothing is made.
+.It Ic config
+Print a
+.Pa sheaf.toml
+with every setting explained.
+All of them are off, so it changes nothing until the # before one is taken away.
+.It Ic build Oo Fl o Ar dir Oc Op Ar root
+Build the site.
+.Bl -tag -width Ds
+.It Fl o Ar dir , Fl Fl output Ar dir
+Write it to
+.Ar dir ,
+not to
+.Pa public
+in
+.Ar root .
+A folder that is not empty must be from an earlier build.
+.El
+.Pp
+With an error in any page, nothing is written, and an earlier build stays.
+.It Ic serve Oo Fl a Ar addr Oc Op Ar root
+Build the site, serve it, and build it again on every change.
+Pages that are open in a browser reload themselves.
+.Bl -tag -width Ds
+.It Fl a Ar addr , Fl Fl addr Ar addr
+Serve at
+.Ar addr ,
+a host and a port, not at 127.0.0.1:8080.
+.El
+.Pp
+It builds into
+.Pa .sheaf/serve
+and leaves
+.Pa public
+alone.
+.It Ic check Op Ar root
+Look for errors, such as links to pages that are not there, and write nothing.
+Diagrams and equations are not looked at.
+.It Ic export Oo Fl o Ar file Oc Op Ar root
+Put the whole site into one file, to send or to read offline.
+.Bl -tag -width Ds
+.It Fl o Ar file , Fl Fl output Ar file
+Write to
+.Ar file ,
+not to
+.Ar name Ns Pa .html
+in
+.Ar root ,
+where
+.Ar name
+is the name of
+.Ar root .
+It is a web page when it ends in
+.Pa .html ,
+and an EPUB book when it ends in
+.Pa .epub .
+.El
+.Pp
+Each language of the site gets a file, such as
+.Pa notes.ar.html .
+.It Ic theme Oo Fl Fl style Ar name Oo Fl Fl from Ar base Oc | Fl Fl all Oc Op Ar root
+Make
+.Pa theme/custom.css
+in
+.Ar root ,
+for changes to the look.
+.Bl -tag -width Ds
+.It Fl Fl style Ar name
+Make the style
+.Pa theme/styles/name.css
+instead, with comments on all that a style can change.
+.It Fl Fl from Ar base
+The style that it starts from:
+.Cm plain , airy , compact ,
+or
+.Cm cards ,
+which is the default.
+.It Fl Fl all
+Copy every file of the theme instead.
+.El
+.Pp
+It never writes over a file.
+.It Ic man Op Fl o Ar dir
+Install this page and
+.Xr sheaf.toml 5 .
+.Bl -tag -width Ds
+.It Fl o Ar dir , Fl Fl output Ar dir
+Write to
+.Pa man1
+and
+.Pa man5
+in
+.Ar dir ,
+not in
+.Pa ~/.local/share/man .
+.El
+.It Ic completion Cm bash | zsh | fish
+Print a script that lets the shell complete the commands and options of
+.Nm .
+.It Ic version
+Show the version.
+.Fl Fl version
+does the same.
+.It Ic help Op Ar command
+Show all commands, or the help of
+.Ar command .
+.Fl h
+and
+.Fl Fl help
+do the same, also after a command.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width XDG_DATA_HOME
+.It Ev XDG_DATA_HOME
+Where
+.Ic man
+installs, in
+.Pa man ,
+instead of
+.Pa ~/.local/share .
+.El
+.Sh FILES
+All are in
+.Ar root .
+.Bl -tag -width "theme/custom.css" -compact
+.It Pa sheaf.toml
+The settings, see
+.Xr sheaf.toml 5 .
+.It Pa static/
+Files that are copied to the site as they are.
+.It Pa theme/
+Changes to the look.
+.It Pa public/
+The website that
+.Ic build
+writes.
+.It Pa .sheaf/
+Diagrams and equations that are kept for the next build, and the site of
+.Ic serve .
+.El
+.Sh EXIT STATUS
+.Bl -tag -width Ds -compact
+.It 0
+Done; there may be warnings.
+.It 1
+There are errors in the site, or the command failed.
+.It 2
+The command line has a mistake.
+.El
+.Pp
+What a command did goes to the standard output.
+Problems go to the standard error, one on each line, as
+.Ar file : Ns Ar line : Ar message .
+.Sh EXAMPLES
+Start a site:
+.Pp
+.Dl $ sheaf init garden
+.Pp
+See notes in a browser while writing them:
+.Pp
+.Dl $ sheaf serve ~/notes
+.Pp
+Look for dead links before a commit:
+.Pp
+.Dl $ sheaf check docs
+.Pp
+Make a book for a reader such as a Kindle:
+.Pp
+.Dl $ sheaf export -o notes.epub ~/notes
+.Sh SEE ALSO
+.Xr pandoc 1 ,
+.Xr sheaf.toml 5
+.Sh CAVEATS
+.Nm
+runs the programs that
+.Pa sheaf.toml
+names for diagrams and equations.
+Build only sites that you trust.

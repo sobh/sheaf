@@ -1,0 +1,213 @@
+.\" A manual page of sheaf
+.Dd January 1, 2027
+.Dt SHEAF.TOML 5
+.Os
+.Sh NAME
+.Nm sheaf.toml
+.Nd settings of a sheaf site
+.Sh DESCRIPTION
+.Nm
+is at the top of a site that
+.Xr sheaf 1
+builds.
+It is written in TOML.
+The file and every key in it are optional.
+A key that sheaf does not know is an error.
+.Pp
+The keys are:
+.Bl -tag -width Ds
+.It Ic title
+The name of the site, in the top bar and in the title of every page.
+Without it: the title of the home page, or else the name of the folder.
+.It Ic language
+The language of the site, such as
+.Qq en ,
+.Qq ar
+or
+.Qq pt-BR .
+Arabic, Hebrew, Persian and Urdu are from right to left.
+Without it:
+.Qq en .
+.It Ic content
+The folder of the pages, inside the site.
+Paths in
+.Ic sections
+and
+.Ic exclude
+start there.
+Without it: the pages are beside
+.Nm .
+.It Ic url
+The address where the site will be published, with
+.Qq http://
+or
+.Qq https:// .
+It is for canonical links and
+.Pa sitemap.xml .
+Without it: neither is made.
+.It Ic sections
+A list of the folders in the top bar, in their order.
+The others come after them.
+Without it: by
+.Ic order
+in the front matter of each folder's page, then from A to Z.
+.It Ic dropdown-levels
+How many levels of pages the list below a section in the top bar has; 0 is no list.
+Without it: 1.
+.It Ic line-numbers
+Whether code has numbers beside its lines,
+.Ic true
+or
+.Ic false .
+Without it:
+.Ic true .
+.It Ic pages-index
+Whether there is a page with all pages and their headings from A to Z, and a
+button for it in the top bar.
+Without it:
+.Ic true .
+.It Ic tags
+Whether the tags of the pages show: below each page, on a page for each tag, and
+with a button in the top bar.
+Search knows them in any case.
+Without it:
+.Ic false .
+.It Ic exclude
+A list of files and folders to leave out.
+.Ql *
+is any text without a slash, and
+.Ql \&?
+is one character.
+Without it: nothing is left out.
+.It Ic search
+.Qq built-in ,
+.Qq pagefind ,
+or
+.Qq \&
+for none.
+Without it:
+.Qq built-in .
+.It Ic style
+.Qq plain ,
+.Qq airy ,
+.Qq compact ,
+.Qq cards ,
+or the name of a style in
+.Pa theme/styles .
+Without it:
+.Qq cards .
+.It Ic temperature
+How warm the greys are:
+.Qq cold ,
+.Qq cool ,
+.Qq neutral ,
+.Qq warm
+or
+.Qq hot .
+Without it:
+.Qq neutral .
+.It Ic switches
+A list of buttons for readers:
+.Qq mode ,
+.Qq temperature
+and
+.Qq style .
+Without it: no buttons.
+.It Ic styles
+A list of the styles that readers can choose, in this order.
+.Ic style
+has to be one of them; without that, it is the first.
+Without the list: every style.
+.It Ic temperatures
+The same for the temperatures.
+Without
+.Ic temperature ,
+.Qq neutral
+is the first when it is in the list.
+Without the list: all five.
+.It Ic settings-button
+.Ic true
+puts all of those buttons and the languages behind one.
+Without it:
+.Ic false .
+.El
+.Pp
+The tables come below all of the keys above, as a key below a table belongs to it.
+.Ss [[translations]]
+Another language of the site; one table for each.
+The translation of
+.Pa page.md
+is
+.Pa page.ar.md
+or
+.Pa ar/page.md .
+.Bl -tag -width Ds
+.It Ic language
+The language.
+It is needed.
+.It Ic title
+The name of the site in it.
+Without it: the same as in the first language.
+.El
+.Ss [[links]]
+A link at the right of the top bar; one table for each.
+.Bl -tag -width Ds
+.It Ic title
+The name of the link.
+It is needed.
+.It Ic url
+The address, with
+.Qq https:// ,
+.Qq http://
+or
+.Qq mailto: .
+It is needed.
+.It Ic icon
+.Qq github ,
+.Qq gitlab ,
+.Qq codeberg ,
+.Qq forgejo ,
+.Qq sourcehut ,
+.Qq git ,
+.Qq blog ,
+or a picture in
+.Pa static .
+Without it: readers see the title.
+.El
+.Ss [mermaid]
+.Bl -tag -width Ds
+.It Ic command
+The program that draws Mermaid diagrams;
+.Qq \&
+leaves them as code.
+Without it:
+.Qq mmdc .
+.El
+.Ss [math]
+.Bl -tag -width Ds
+.It Ic command
+The program that converts equations;
+.Qq \&
+turns mathematics off.
+Without it:
+.Qq pandoc .
+.El
+.Sh EXAMPLES
+.Bd -literal -offset indent
+title = "Notes"
+content = "content"
+style = "cards"
+switches = ["mode", "style"]
+exclude = ["drafts", "*/old"]
+
+[[links]]
+title = "GitHub"
+url = "https://github.com/me/notes"
+icon = "github"
+.Ed
+.Sh SEE ALSO
+.Xr sheaf 1
+.Sh CAVEATS
+sheaf runs the programs in
+.Ic command .
+Build only sites that you trust.
