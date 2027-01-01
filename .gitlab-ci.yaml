@@ -1,24 +1,41 @@
-# The checks on GitLab. Each job is a key of its own here, such as "test" below,
-# and runs in a container made from an image. GitLab gets the code by itself.
+# The checks on GitLab, and its Pages. Each job is a key of its own here, such as
+# "🧪 checks" below, and runs in a container made from an image. GitLab gets the
+# code by itself.
 #
 # GitLab looks for .gitlab-ci.yml. Tell it this name once, in the settings of the
 # project: CI/CD, General pipelines, CI/CD configuration file.
 
-# When: a push to main, and every merge request
+# ==== Triggers ================================================================
+# A push to main, and every merge request.
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-test:
+# ==== Jobs ====================================================================
+# The stages are build, test, and deploy: nothing is published before the checks
+# have passed.
+"🧪 checks":
+  stage: test
   image: golang:1.25 # Debian with Go; the same version as in go.mod
-  interruptible: true # a newer push stops this one
+  interruptible: true # A newer push stops this one
   variables:
-    # Only what is inside the project's folder can be kept for the next time
+    # Only what is inside the project's folder can be kept for the next time.
     GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
   cache:
     key:
-      files: [go.sum] # a new cache when the libraries change
+      files: [go.sum] # A new cache when the libraries change
     paths: [.cache/go-mod]
   script:
     - scripts/ci.sh
+
+# The address is in the menu of the project: Deploy, Pages.
+"🚀 deploy":
+  stage: deploy
+  image: golang:1.25
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH # Never from a merge request
+  script:
+    - scripts/site.sh -i
+  pages:
+    publish: docs/public

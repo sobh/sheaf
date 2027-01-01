@@ -67,8 +67,16 @@ here, only commands.
 
 All three run on Linux. They build sheaf for OpenBSD, and do not run it there.
 
+## 🌍 These pages
+
+The same hosts publish this documentation after each push to `main`, with
+`scripts/site.sh`: a `pages.yaml` beside each `ci.yaml`, and a second job in
+`.gitlab-ci.yaml`. [Your own site](../publish/git-hosts.md) can do so too.
+
 ## 🩺 When a run fails
 
-Read the last lines of its log: `==>` begins each check. Then run
-`scripts/ci.sh` on your own machine. If it passes there, the difference is in the
+GitHub has a summary on the page of the run: each check, its time, and the end of
+what a failed one printed. Elsewhere, read the log: `==>` begins each check, and
+the last lines name those that failed. Then run `scripts/ci.sh` on your own
+machine. If it passes there, the difference is in the
 machine: the version of Go, a program that is missing, or the system.

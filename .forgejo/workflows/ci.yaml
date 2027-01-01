@@ -1,22 +1,31 @@
 # The checks on Codeberg, which runs Forgejo. Its workflows are written almost as
 # those of GitHub are. Turn them on first, in the settings of the repository:
 # Units, Overview, then Actions.
-name: CI
+name: 🧩 CI
 
+# ==== Triggers ================================================================
 on:
   push:
     branches: [main]
   pull_request:
 
+# ==== Jobs ====================================================================
 jobs:
-  test:
+  checks:
+    name: 🧪 Checks
     # One of Codeberg's own machines: 4 CPUs, 8 GB, and 10 minutes at most.
     # The others are in https://codeberg.org/actions/meta
     runs-on: codeberg-medium
     steps:
-      # Full addresses: these copies are on Forgejo's server, not on GitHub
-      - uses: https://data.forgejo.org/actions/checkout@v4
-      - uses: https://data.forgejo.org/actions/setup-go@v5
+      # Full addresses: these copies are on Forgejo's server, not on GitHub.
+      - name: 📥 Checkout Code
+        uses: https://data.forgejo.org/actions/checkout@v4
+
+      # The version that go.mod names.
+      - name: 🐹 Set Up Go
+        uses: https://data.forgejo.org/actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: scripts/ci.sh
+
+      - name: 🧪 Run Checks
+        run: scripts/ci.sh

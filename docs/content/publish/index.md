@@ -77,6 +77,7 @@ project/
 
 ## 📚 More
 
+- [Publish on GitHub, GitLab, or Codeberg](git-hosts.md) after each push
 - [Check a site automatically](automatic-checks.md)
 - [Add a search box](search.md)
 - [Put the site in one file](one-file.md), to send it or to read it offline

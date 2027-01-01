@@ -1,0 +1,33 @@
+# Publishes the documentation on Codeberg Pages: https://sobh.codeberg.page/sheaf/
+name: 🚀 Pages
+
+# ==== Triggers ================================================================
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # A button to run it by hand
+
+# ==== Jobs ====================================================================
+jobs:
+  pages:
+    name: 🚀 Build & Deploy
+    runs-on: codeberg-medium
+    container: node:24-trixie # Debian with Node.js, which the actions need
+    steps:
+      - name: 📥 Checkout Code
+        uses: https://data.forgejo.org/actions/checkout@v4
+
+      - name: 🐹 Set Up Go
+        uses: https://data.forgejo.org/actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: 🏗️ Build Site
+        run: scripts/site.sh -i
+
+      - name: 🚀 Deploy Site
+        uses: https://codeberg.org/git-pages/action@v2
+        with:
+          site: https://${{ forge.repository_owner }}.codeberg.page/sheaf/
+          token: ${{ forge.token }} # Made for this run only
+          source: docs/public

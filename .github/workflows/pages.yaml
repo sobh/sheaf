@@ -1,0 +1,74 @@
+# Publishes the documentation on GitHub Pages: https://sobh.github.io/sheaf/
+# Turn it on once, in the settings of the repository: Pages, Source, GitHub
+# Actions.
+name: 🚀 Pages
+
+run-name: >-
+  🚀 Pages ⟶ ${{ github.event.head_commit.message || 'manual' }}
+
+# ==== Triggers ================================================================
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # A button to run it by hand
+
+# ==== Concurrency =============================================================
+# One at a time. One that is publishing is left to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+# ==== Permissions =============================================================
+# Granted per job.
+permissions: {}
+
+# ==== Jobs ====================================================================
+# Two jobs: in one, deploy-pages can look for the packed site before GitHub
+# lists it, and fail.
+jobs:
+  build:
+    name: 🏗️ Build
+    runs-on: ubuntu-latest
+    container: golang:1.25 # Debian with Go; the same version as in go.mod
+    permissions:
+      contents: read # Checkout
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: 🏗️ Build Site
+        run: scripts/site.sh -i
+
+      - name: 📤 Upload Site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/public
+
+  deploy:
+    name: 🚀 Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # Publish
+      id-token: write # Prove to Pages which workflow this is
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: 🚀 Deploy Site
+        id: deploy
+        uses: actions/deploy-pages@v5
+
+      - name: 📋 Summary
+        env:
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          {
+            echo '### 🚀 Pages'
+            echo
+            echo '✅ Published.'
+            echo
+            echo "🔗 $PAGE_URL"
+          } >>"$GITHUB_STEP_SUMMARY"

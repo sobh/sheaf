@@ -73,6 +73,7 @@ project/
 
 ## 📚 المزيد
 
+- [انشر على GitHub أو GitLab أو Codeberg](git-hosts.md) بعد كل رفع
 - [افحص الموقع تلقائيا](automatic-checks.md)
 - [أضف مربع بحث](search.md)
 - [ضع الموقع في ملف واحد](one-file.md)، لترسله أو لتقرأه دون اتصال

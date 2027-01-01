@@ -1,28 +1,44 @@
-# The checks on GitHub. Codeberg and GitLab have files of their own;
-# all of them run scripts/ci.sh.
-name: CI
+# The checks on GitHub. Codeberg and GitLab have files of their own; all of them
+# run scripts/ci.sh, which also writes the summary of the run.
+name: 🧩 CI
 
-# When: a push to main, and every pull request
+run-name: >-
+  🧩 CI ⟶ ${{ github.event.pull_request.title || github.event.head_commit.message }}
+
+# ==== Triggers ================================================================
 on:
   push:
     branches: [main]
   pull_request:
 
-# The job can read the repository, and change nothing in it
-permissions:
-  contents: read
-
-# A newer push stops the checks of the one before it
+# ==== Concurrency =============================================================
+# A newer push stops the checks of the one before it.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# ==== Permissions =============================================================
+# Granted per job.
+permissions: {}
+
+# ==== Jobs ====================================================================
 jobs:
-  test:
-    runs-on: ubuntu-latest # a new virtual machine each time
+  checks:
+    name: 🧪 Checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # Checkout
     steps:
-      - uses: actions/checkout@v5 # get the code
-      - uses: actions/setup-go@v6 # install Go, the version that go.mod names
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # The version that go.mod names.
+      - name: 🐹 Set Up Go
+        uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: scripts/ci.sh
+
+      - name: 🧪 Run Checks
+        run: scripts/ci.sh
