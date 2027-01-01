@@ -1,0 +1,52 @@
+/* The pages of a site in one file: the one that the address names shows, or the
+ * first one. This needs no script. */
+sheaf-page {
+	display: contents;
+}
+
+/* A jump to a page is to its top */
+sheaf-page > main {
+	scroll-margin-top: 100vh;
+}
+
+@media screen {
+	sheaf-page:not(:has(:target)) {
+		display: none;
+	}
+
+	:root:not(:has(sheaf-page :target)) sheaf-page:first-of-type {
+		display: contents;
+	}
+}
+
+/* Paper has the whole site, page after page */
+@media print {
+	body {
+		display: block;
+	}
+
+	body > :is(header, nav), sheaf-page > aside, sheaf-page[data-generated], .toc-narrow, .pager, .copy-code, .open-diagram {
+		display: none;
+	}
+
+	sheaf-page {
+		display: block;
+		break-after: page;
+	}
+
+	sheaf-page > main {
+		margin: 0;
+		padding: 0;
+		background: none;
+		box-shadow: none;
+	}
+
+	/* Not alone at the end of a sheet */
+	:is(h1, h2, h3, h4, h5, h6) {
+		break-after: avoid;
+	}
+
+	:is(tr, figure, .callout, .diagram, .math-block) {
+		break-inside: avoid;
+	}
+}
