@@ -6,7 +6,33 @@ sections = ["start", "writing", "look", "publish", "reference", "development"]
 
 style = "cards"
 switches = ["mode", "temperature", "style"]
+settings-button = true
 tags = true
 
 [[translations]]
 language = "ar"
+
+[[links]]
+title = "Source"
+icon = "git"
+new-tab = true
+
+[[links.menu]]
+title = "GitHub"
+url = "https://github.com/sobh/sheaf"
+icon = "github"
+
+[[links.menu]]
+title = "Codeberg"
+url = "https://codeberg.org/sobh/sheaf"
+icon = "codeberg"
+
+[[links.menu]]
+title = "GitLab"
+url = "https://gitlab.com/mohamed.alhusieny/sheaf"
+icon = "gitlab"
+
+[[links.menu]]
+title = "SourceHut"
+url = "https://git.sr.ht/~sobh/sheaf"
+icon = "sourcehut"

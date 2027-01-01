@@ -8,7 +8,7 @@ buttons:
     url: reference/index.md
 ---
 
-# 🌾 sheaf
+# 🌾 sheaf 🌾
 
 sheaf turns a folder of plain Markdown into a website: notes, project
 documentation, or a personal site. Your folders are the structure, and your
