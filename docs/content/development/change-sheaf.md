@@ -46,12 +46,11 @@ Read the difference before you keep it.
 - **The documentation** is compared with the code: commands, settings, and the
   names and parts for CSS.
 
-GitHub also runs the tests with `-race`, and builds for OpenBSD. To do the same:
+One script runs all of them, with `-race`, and builds for OpenBSD too. The [Git
+hosts](tests-on-hosts.md) run the same one:
 
 ```sh
-go test -race ./...
-GOOS=openbsd go vet ./...
-GOOS=openbsd go build ./...
+scripts/ci.sh
 ```
 
 Before a release, run `sheaf check` on a few real sites.

@@ -1,32 +1,28 @@
+# The checks on GitHub. Codeberg and GitLab have files of their own;
+# all of them run scripts/ci.sh.
 name: CI
 
+# When: a push to main, and every pull request
 on:
   push:
     branches: [main]
   pull_request:
 
+# The job can read the repository, and change nothing in it
 permissions:
   contents: read
 
+# A newer push stops the checks of the one before it
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest # a new virtual machine each time
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5 # get the code
+      - uses: actions/setup-go@v6 # install Go, the version that go.mod names
         with:
           go-version-file: go.mod
-      - name: Format
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - name: Vet
-        run: go vet ./...
-      - name: Vet for OpenBSD
-        run: GOOS=openbsd GOARCH=amd64 go vet ./...
-      - name: Test
-        run: go test -race ./...
-      - name: Build for OpenBSD
-        run: GOOS=openbsd GOARCH=amd64 go build ./...
+      - run: scripts/ci.sh

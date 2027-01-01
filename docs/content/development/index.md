@@ -7,6 +7,7 @@ tags: [development]
 
 - [How sheaf works](how-it-works.md): the steps of a build
 - [Change sheaf](change-sheaf.md): tests, and what to keep to
+- [Tests on each host](tests-on-hosts.md): GitHub, GitLab, and Codeberg
 - [Why it is so](why.md): the decisions, and their reasons
 
 ## 🚫 What sheaf does not do

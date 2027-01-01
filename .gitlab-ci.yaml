@@ -1,0 +1,24 @@
+# The checks on GitLab. Each job is a key of its own here, such as "test" below,
+# and runs in a container made from an image. GitLab gets the code by itself.
+#
+# GitLab looks for .gitlab-ci.yml. Tell it this name once, in the settings of the
+# project: CI/CD, General pipelines, CI/CD configuration file.
+
+# When: a push to main, and every merge request
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+test:
+  image: golang:1.25 # Debian with Go; the same version as in go.mod
+  interruptible: true # a newer push stops this one
+  variables:
+    # Only what is inside the project's folder can be kept for the next time
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
+  cache:
+    key:
+      files: [go.sum] # a new cache when the libraries change
+    paths: [.cache/go-mod]
+  script:
+    - scripts/ci.sh
