@@ -27,10 +27,36 @@ const (
 type Meta struct {
 	Title       string `yaml:"title"`
 	Nav         string `yaml:"nav"`
+	Language    string `yaml:"language"` // "" is that of the site
 	Order       *int   `yaml:"order"`
 	Description string `yaml:"description"`
 	Draft       bool   `yaml:"draft"`
+	Separator   bool   `yaml:"separator"` // a line above it in the dropdown
 	Tags        Tags   `yaml:"tags"`
+
+	Layout  string   `yaml:"layout"`  // "" is the usual one
+	Buttons []Button `yaml:"buttons"` // of a landing page
+}
+
+// Landing is the layout of a page that welcomes readers: a large heading and
+// buttons, and nothing that leads through the pages.
+const Landing = "landing"
+
+// Button is a link at the top of a landing page.
+type Button struct {
+	Title string `yaml:"title"`
+	URL   string `yaml:"url"` // as in a Markdown link
+	Line  int    `yaml:"-"`   // in the file, whose first line is the ---
+}
+
+// UnmarshalYAML keeps the line, for problems.
+func (b *Button) UnmarshalYAML(n *yaml.Node) error {
+	type plain Button
+	if err := n.Decode((*plain)(b)); err != nil {
+		return err
+	}
+	b.Line = n.Line + 1
+	return nil
 }
 
 // Tags is a page's tags as written in front matter: a list, or a single
@@ -64,6 +90,8 @@ type Heading struct {
 
 // Page is one Markdown file and everything the stages learn about it.
 type Page struct {
+	Language    string // of a translation, page.LANGUAGE.md; "" in the site's first language
+	Path        string // Src without the language, as in "software/os/arch.md" for "ar/software/os/arch.md"; "" when it is Src
 	Src         string // slash path from the root: "software/os/arch.md"
 	Out         string // slash path in the output: "software/os/arch.html"
 	Meta        Meta
@@ -77,10 +105,22 @@ type Page struct {
 	Tags        []string // own and inherited, normalised and sorted
 }
 
-// CompareLabels orders two labels for every A–Z list: lower-cased, by code
-// point, so "Zed" comes before "école". Callers add their own tie-break.
+// SortKey is the part of a label that A–Z lists go by: without an emoji or
+// other sign in front. A label with nothing else stays as it is.
+func SortKey(label string) string {
+	if key := strings.TrimLeftFunc(label, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	}); key != "" {
+		return key
+	}
+	return label
+}
+
+// CompareLabels orders two labels for every A–Z list: by SortKey, lower-cased,
+// by code point, so "Zed" comes before "école". Callers add their own
+// tie-break.
 func CompareLabels(a, b string) int {
-	return cmp.Compare(strings.ToLower(a), strings.ToLower(b))
+	return cmp.Compare(strings.ToLower(SortKey(a)), strings.ToLower(SortKey(b)))
 }
 
 // Label is the page's name in navigation: nav, else its title.
@@ -90,6 +130,17 @@ func (p *Page) Label() string {
 	}
 	return p.Title
 }
+
+// Place is where the page is in its language: the same path for a page and its
+// translations.
+func (p *Page) Place() string { return cmp.Or(p.Path, p.Src) }
+
+// Name is the page's file name, without ".md" and the language.
+func (p *Page) Name() string { return strings.TrimSuffix(path.Base(p.Place()), ".md") }
+
+// IsIndex reports whether p is the page of its folder: an index.md, or the
+// README.md of a folder without one.
+func (p *Page) IsIndex() bool { return path.Base(p.Out) == "index.html" }
 
 // HasHeading reports whether id is one of the page's heading IDs.
 func (p *Page) HasHeading(id string) bool {
@@ -198,3 +249,23 @@ func NameTitle(name string) string {
 	}
 	return string(unicode.ToUpper(r)) + name[size:]
 }
+
+// Local is the output path that ref, in the page or stylesheet at out, names. It
+// is not ok for an address elsewhere, or one in the same page.
+func Local(ref, out string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(ref))
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Path == "" {
+		return "", false
+	}
+	file := path.Join(path.Dir(out), u.Path)
+	if strings.HasPrefix(u.Path, "/") {
+		file = path.Clean(u.Path)[1:]
+	}
+	if strings.HasSuffix(u.Path, "/") || file == "" || file == "." {
+		file = path.Join(file, "index.html")
+	}
+	return file, !strings.HasPrefix(file, "../")
+}
+
+// Escape is the output path out for a URL.
+func Escape(out string) string { return (&url.URL{Path: out}).EscapedPath() }

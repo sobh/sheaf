@@ -93,7 +93,11 @@ func TestCompareLabels(t *testing.T) {
 		{"alpha", "Beta", -1},
 		{"Beta", "alpha", 1},
 		{"ARCH", "arch", 0},
-		{"Zed", "école", -1}, // by code point: accented initials follow Z
+		{"Zed", "école", -1},     // by code point: accented initials follow Z
+		{"🚀 Alpha", "Beta", -1},  // an emoji in front does not count
+		{"⚙️ Zed", "🌊 alpha", 1}, // whichever one it is
+		{"🚀", "alpha", 1},        // nothing else to go by
+		{"2 notes", "alpha", -1},
 	} {
 		if got := CompareLabels(c.a, c.b); got != c.want {
 			t.Errorf("CompareLabels(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
