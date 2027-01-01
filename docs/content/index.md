@@ -51,3 +51,10 @@ sheaf serve ~/notes    # open http://127.0.0.1:8080
 | Change sheaf itself               | [Development](development/index.md)                  |
 
 This site is built with sheaf. Try the buttons at the top right.
+
+## 📄 Licence
+
+sheaf is free software under the
+[GNU General Public License](https://www.gnu.org/licenses/gpl-3.0.html), version 3
+or later. It comes without any warranty. The fonts for mathematics and some icons
+are by others, and have their own licences.

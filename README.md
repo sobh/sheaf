@@ -292,3 +292,12 @@ go test ./internal/build -run TestGolden -update   # accept new output
 ```
 
 How it works, and why: [docs/content/development/](docs/content/development/index.md).
+
+## 📄 Licence
+
+Copyright © 2026 Mohamed Sobh. sheaf is free software under the
+[GNU General Public License](LICENSE), version 3 or, at your option, any later
+version. It comes without any warranty.
+
+The fonts for mathematics and some icons are by others:
+[THIRD-PARTY.md](THIRD-PARTY.md).
