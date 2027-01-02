@@ -24,7 +24,8 @@ right nav) of semantic HTML that works with JavaScript off.
 go install github.com/sobh/sheaf/cmd/sheaf@latest
 ```
 
-Go 1.25 or later. Optional: [`mmdc`](https://github.com/mermaid-js/mermaid-cli)
+Go 1.25 or later. Or, without Go, download the program for Linux or OpenBSD from
+the [releases](https://github.com/sobh/sheaf/releases). Optional: [`mmdc`](https://github.com/mermaid-js/mermaid-cli)
 for diagrams, [pandoc](https://pandoc.org) for mathematics, and
 [Pagefind](https://pagefind.app) for search on very large sites.
 
@@ -53,6 +54,20 @@ the lines that it lacks, and notes that are there stay as they are.
 `sheaf check` reports everything a build checks except diagrams: front
 matter, links, anchors, output clashes and templates. It writes nothing,
 and does not render diagrams.
+
+### On GitHub
+
+`sobh/sheaf` is also an action, which builds a site for GitHub Pages:
+
+```yaml
+- uses: actions/checkout@v5
+- uses: sobh/sheaf@v0
+  with:
+    path: docs # where sheaf.toml is; default: the top of the repository
+```
+
+The [whole workflow](docs/content/publish/git-hosts.md) has a second job, which
+publishes what this one built.
 
 ### Serve
 

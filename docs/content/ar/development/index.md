@@ -8,6 +8,7 @@ tags: [تطوير]
 - [كيف يعمل sheaf](how-it-works.md): خطوات البناء
 - [عدّل sheaf](change-sheaf.md): الاختبارات، وما يجب الالتزام به
 - [اختبارات على كل موقع](tests-on-hosts.md): GitHub وGitLab وCodeberg
+- [الإصدارات](releases.md): الإصدار التالي، وما الجديد، وبرامج للتنزيل
 - [لماذا هو هكذا](why.md): القرارات وأسبابها
 
 ## 🚫 ما لا يفعله sheaf

@@ -16,9 +16,33 @@ tags:
 
 # 📦 التثبيت
 
-sheaf برنامج واحد، وقوالبه بداخله. يحتاج بناؤه إلى Go 1.25 أو أحدث.
+sheaf برنامج واحد، وقوالبه بداخله. نزّله، أو ابنه باستخدام Go.
 
-من نسخة من المستودع على جهازك:
+## ⬇️ التنزيل
+
+في كل [إصدار](https://github.com/sobh/sheaf/releases) نسخة لنظامي Linux وOpenBSD،
+على `amd64` و`arm64`. على Linux:
+
+```sh
+file=sheaf-linux-amd64
+url=https://github.com/sobh/sheaf/releases/latest/download
+curl -fLO "$url/$file" -fLO "$url/SHA256SUMS"
+grep " $file\$" SHA256SUMS | sha256sum -c
+mkdir -p ~/.local/bin
+install -m 755 "$file" ~/.local/bin/sheaf
+```
+
+يجب أن يكون `~/.local/bin` في `PATH` لديك.
+
+## 🐹 باستخدام Go
+
+مع Go 1.25 أو أحدث، لأحدث إصدار:
+
+```sh
+go install github.com/sobh/sheaf/cmd/sheaf@latest
+```
+
+أو من نسخة من المستودع على جهازك:
 
 ```sh
 go install ./cmd/sheaf

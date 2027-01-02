@@ -26,14 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version: stable
-          cache: false
-      - run: go run github.com/sobh/sheaf/cmd/sheaf@main build
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: public
+      - uses: sobh/sheaf@v0
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -48,7 +41,7 @@ pages-site:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - go run github.com/sobh/sheaf/cmd/sheaf@main build
+    - go run github.com/sobh/sheaf/cmd/sheaf@latest build
   pages:
     publish: public
 ```
@@ -67,7 +60,7 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - run: go run github.com/sobh/sheaf/cmd/sheaf@main build
+      - run: go run github.com/sobh/sheaf/cmd/sheaf@latest build
       - uses: https://codeberg.org/git-pages/action@v2
         with:
           site: https://${{ forge.repository_owner }}.codeberg.page/REPOSITORY/
@@ -76,6 +69,18 @@ jobs:
 ```
 
 في Codeberg، اكتب اسم مستودعك بدلا من `REPOSITORY`.
+
+على GitHub، يبني الإجراء `sobh/sheaf` الموقع ويرفعه. إن كان الموقع في مجلد داخل
+المستودع، مثل `docs`، فاذكر اسم المجلد:
+
+```yaml
+      - uses: sobh/sheaf@v0
+        with:
+          path: docs
+```
+
+`v0` هو أحدث [إصدار](https://github.com/sobh/sheaf/releases) يبدأ بـ 0. وللبقاء على
+إصدار واحد، اكتب رقمه كاملا، مثل `v0.1.0`.
 
 ## 🔌 التفعيل
 

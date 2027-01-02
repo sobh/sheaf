@@ -16,10 +16,33 @@ tags:
 
 # 📦 Install
 
-sheaf is one program, with its themes inside. Building it needs Go 1.25 or
-later.
+sheaf is one program, with its themes inside. Download it, or build it with Go.
 
-From a checkout of the repository:
+## ⬇️ Download
+
+Each [release](https://github.com/sobh/sheaf/releases) has it for Linux and
+OpenBSD, on `amd64` and `arm64`. On Linux:
+
+```sh
+file=sheaf-linux-amd64
+url=https://github.com/sobh/sheaf/releases/latest/download
+curl -fLO "$url/$file" -fLO "$url/SHA256SUMS"
+grep " $file\$" SHA256SUMS | sha256sum -c
+mkdir -p ~/.local/bin
+install -m 755 "$file" ~/.local/bin/sheaf
+```
+
+`~/.local/bin` must be on your `PATH`.
+
+## 🐹 With Go
+
+With Go 1.25 or later, the newest release:
+
+```sh
+go install github.com/sobh/sheaf/cmd/sheaf@latest
+```
+
+Or from a checkout of the repository:
 
 ```sh
 go install ./cmd/sheaf
