@@ -1,0 +1,53 @@
+# The GitHub action of sheaf: builds a site, and uploads it for GitHub Pages. A
+# job after it publishes the site, with actions/deploy-pages.
+#
+# It runs the sheaf of the version that a workflow names: sobh/sheaf@v0 is the newest
+# release that begins with 0, and sobh/sheaf@v0.1.0 is that one.
+name: 🌾 sheaf
+description: Build a site from Markdown with sheaf, for GitHub Pages
+author: Mohamed Sobh
+branding:
+  icon: book-open
+  color: green
+
+inputs:
+  path:
+    description: The folder of the site, where sheaf.toml is
+    default: .
+
+runs:
+  using: composite
+  steps:
+    - name: 🐹 Set Up Go
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false # It looks for a go.sum in the site's repository only
+
+    # From the folder of this action, so that the version is the same. There is no
+    # repository in that folder for Go to ask about.
+    - name: 📦 Install sheaf
+      shell: sh
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        go build -buildvcs=false -o "$RUNNER_TEMP/sheaf" ./cmd/sheaf
+
+    - name: 🏗️ Build Site
+      shell: sh
+      env:
+        SITE_PATH: ${{ inputs.path }}
+      run: |
+        "$RUNNER_TEMP/sheaf" build -o "$RUNNER_TEMP/site" "$SITE_PATH"
+        {
+          echo '### 🏗️ Site'
+          echo
+          echo '| Pages | Size |'
+          echo '| ---: | ---: |'
+          echo "| 📄 $(find "$RUNNER_TEMP/site" -name '*.html' | wc -l)" \
+            "| 💾 $(du -sh "$RUNNER_TEMP/site" | cut -f 1) |"
+        } >>"$GITHUB_STEP_SUMMARY"
+
+    - name: 📤 Upload Site
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: ${{ runner.temp }}/site
