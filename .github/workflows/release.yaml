@@ -1,0 +1,50 @@
+# Releases sheaf, only when run by hand: https://github.com/sobh/actions
+name: 🔖 Release
+
+run-name: 🔖 Release${{ inputs.dry_run && ' ⚗️ [dry-run]' || '' }}
+
+# ==== Triggers ================================================================
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Show the next release, and do not make it
+        type: boolean
+
+# ==== Concurrency =============================================================
+# One at a time. One that is publishing is left to finish.
+concurrency:
+  group: release
+
+# ==== Permissions =============================================================
+# Granted per job.
+permissions: {}
+
+# ==== Jobs ====================================================================
+jobs:
+  release:
+    name: 🔖 Release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Commit the changelog, tag, and make the release
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 🐹 Set Up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: 🧪 Run Checks
+        run: scripts/ci.sh
+
+      - name: 🔖 Release
+        uses: sobh/actions/release@v1
+        with:
+          build: go-binaries ./cmd/sheaf
+          dry-run: ${{ inputs.dry_run }}
